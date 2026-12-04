@@ -29,7 +29,9 @@ class TwoHandTracker:
         self._hands = mp.solutions.hands.Hands(
             max_num_hands=2,
             min_detection_confidence=min_confidence,
-            min_tracking_confidence=min_confidence)
+            min_tracking_confidence=0.4,
+            model_complexity=0,
+            static_image_mode=False,)
 
     def landmarks(self, mirrored_bgr):
         """{label: 21 (x, y) points}, or None if both hands got the same label."""
