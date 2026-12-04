@@ -71,9 +71,7 @@ The board is assumed to lie flat, with the tool pressing straight down.
 
 ## Colored cups
 Bringup finds cups by color by default (`config/colors.yaml`): 1 green, 2 orange,
-3 magenta. Button 4 is deactivated. The `tf` node attaches RealSense's
-`camera_link` to `wrist_3_link`, so both the depth frames and the color optical
-frame used by `detector:=tag` are connected to the robot.
+3 magenta. Button 4 is deactivated. `detector:=tag` (ArUco) needs a `camera_color_optical_frame` link, which `tf` no longer publishes.
 
 - Put the cups **upside down** so the press lands on a flat top.
 - Tune the HSV ranges and the `workspace` box under lab lighting.
