@@ -11,6 +11,43 @@ INDEX_MCP, PINKY_MCP = 5, 17
 FINGERS = [(8, 6), (12, 10), (16, 14), (20, 18)]  # (tip, pip)
 
 
+# MediaPipe Gesture Recognizer names -> button number. 0 releases (re-arms).
+GESTURE_BUTTONS = {
+    'Closed_Fist': 0,
+    'Pointing_Up': 1,
+    'Victory': 2,
+    'Thumb_Up': 3,
+    'Thumb_Down': 4,
+    'Open_Palm': 5,
+}
+UNKNOWN = -1  # a hand is visible but shows no mapped gesture
+
+
+def gesture_to_button(name, score, min_score=0.6):
+    """name: recognizer label, or None if no hand. Returns None, 0-5 or UNKNOWN."""
+    if name is None:
+        return None
+    if score < min_score:
+        return UNKNOWN
+    return GESTURE_BUTTONS.get(name, UNKNOWN)
+
+
+# 'both' mode: these gestures override the finger count and send extra commands.
+EXTRA_COMMANDS = {'Thumb_Up': 6, 'Thumb_Down': 7, 'ILoveYou': 8}
+
+
+def combine(name, score, count, min_score=0.6):
+    """Finger count for 0-5, except confident special gestures send 6-8."""
+    if name is None:
+        return None
+    if score >= min_score:
+        if name == 'Closed_Fist':
+            return 0
+        if name in EXTRA_COMMANDS:
+            return EXTRA_COMMANDS[name]
+    return count
+
+
 def _dist(a, b):
     return math.hypot(a[0] - b[0], a[1] - b[1])
 
@@ -35,7 +72,7 @@ def count_fingers(landmarks, margin=1.1):
 class GestureTrigger:
     """Turns noisy per-frame counts into single button events.
 
-    A count of 1-5 fires once after being seen for `hold_frames` frames in a row.
+    A positive value fires once after being seen for `hold_frames` frames in a row.
     Nothing else can fire until a fist or no hand is held for `release_frames`.
     """
 
@@ -47,10 +84,15 @@ class GestureTrigger:
         self._run = 0
 
     def update(self, count):
-        """count: 0-5, or None if no hand. Returns the fired count or None."""
+        """count: 0 (release), a command number, UNKNOWN, or None if no hand. Returns the fired count or None.
+
+        UNKNOWN neither fires nor releases.
+        """
         value = count or 0
         self._run = self._run + 1 if value == self._last else 1
         self._last = value
+        if value < 0:
+            return None
         if value == 0:
             if self._run >= self.release_frames:
                 self.armed = True

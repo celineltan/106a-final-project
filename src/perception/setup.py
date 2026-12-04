@@ -20,6 +20,7 @@ setup(
         'console_scripts': [
             'gesture = perception.gesture_node:main',
             'keyboard = perception.keyboard_node:main',
+            'sequence = perception.sequence_node:main',
         ],
     },
 )

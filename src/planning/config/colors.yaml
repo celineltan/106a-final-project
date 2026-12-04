@@ -1,0 +1,18 @@
+# Right-hand finger count -> cup color.
+buttons:
+  1: green
+  2: orange
+  3: magenta
+
+# STARTING GUESSES, tune under lab lighting (lab5 hsv_tuner).
+# [hue 0-179, saturation, value], OpenCV scale.
+colors:
+  green:   {low: [40, 80, 50],    high: [85, 255, 255]}
+  orange:  {low: [5, 130, 100],   high: [22, 255, 255]}
+  magenta: {low: [140, 80, 60],   high: [172, 255, 255]}
+
+# Only look inside this box in base_link (meters). Tighten it around the cups.
+workspace:
+  x: [-0.8, 0.8]
+  y: [0.2, 0.79]
+  z: [-0.22, 0.15]

@@ -23,10 +23,10 @@ def end_state(trajectory):
 
 
 class PressNode(Node):
-    def __init__(self):
-        super().__init__('press')
+    def __init__(self, name='press', commands=True):
+        super().__init__(name)
         self.declare_parameter('dry_run', True)
-        self.declare_parameter('num_buttons', 5)
+        self.declare_parameter('num_buttons', 4)
         self.declare_parameter('tool_length', 0.17)  # tool0 to fingertip, MEASURE
         self.declare_parameter('hover', 0.05)
         self.declare_parameter('depth', 0.003)
@@ -40,7 +40,8 @@ class PressNode(Node):
         self.busy = False
         self.failed = False
         self.create_subscription(JointState, '/joint_states', self.on_joints, 1)
-        self.create_subscription(Int32, '/button_command', self.on_command, 10)
+        if commands:
+            self.create_subscription(Int32, '/button_command', self.on_command, 10)
         for n in range(1, self.param('num_buttons') + 1):
             self.create_subscription(
                 PointStamped, f'/button_pose/{n}',
@@ -55,12 +56,18 @@ class PressNode(Node):
             self.home = copy.deepcopy(msg)  # observation pose: marker must be visible here
 
     def on_command(self, msg):
+        self.accept(msg.data)
+
+    def accept(self, job):
         if self.busy or self.pending is not None:
-            self.get_logger().warn(f'Busy, dropping button {msg.data}')
+            self.get_logger().warn(f'Busy, dropping {job}')
         elif self.failed:
             self.get_logger().error('Stopped after a failed motion. Check the arm and restart.')
         else:
-            self.pending = msg.data
+            self.pending = job
+
+    def run_job(self, motion, job):
+        self.press(motion, job)
 
     def press(self, motion, n):
         if self.joints is None or n not in self.buttons:
@@ -92,21 +99,22 @@ class PressNode(Node):
         self.get_logger().info(f'Pressed button {n}')
 
 
-def main(args=None):
+def run(node_class, args=None):
+    """Jobs run here in the main loop, because Motion calls block."""
     rclpy.init(args=args)
-    node = PressNode()
+    node = node_class()
     try:
         motion = Motion(node)
         while rclpy.ok():
             rclpy.spin_once(node, timeout_sec=0.1)
             if node.pending is None:
                 continue
-            n, node.pending, node.busy = node.pending, None, True
+            job, node.pending, node.busy = node.pending, None, True
             try:
-                node.press(motion, n)
+                node.run_job(motion, job)
             except ValueError as exc:
                 node.get_logger().error(str(exc))
-            # commands queued during the press are delivered now and dropped
+            # jobs queued while we were busy are delivered now and dropped
             for _ in range(20):
                 rclpy.spin_once(node, timeout_sec=0.0)
             node.busy = False
@@ -115,3 +123,7 @@ def main(args=None):
     finally:
         node.destroy_node()
         rclpy.try_shutdown()
+
+
+def main(args=None):
+    run(PressNode, args)

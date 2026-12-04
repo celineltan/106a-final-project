@@ -1,0 +1,139 @@
+"""/sequence -> plan every motion -> one timed trajectory.
+
+Start pose -> (RRT) above first cup -> taps; between cups: up, across, down in
+straight lines -> (RRT) back to start. Each press bottoms out on its beat.
+dry_run is on by default. Do not run `press` at the same time.
+"""
+import json
+
+import rclpy
+from builtin_interfaces.msg import Duration
+from geometry_msgs.msg import PointStamped
+from sensor_msgs.msg import JointState
+from std_msgs.msg import String
+from trajectory_msgs.msg import JointTrajectory, JointTrajectoryPoint
+
+from perception.sequence import schedule
+from planning.motion import Motion, make_pose
+from planning.press_geometry import press_heights
+from planning.press_node import PressNode, end_state
+from planning.timeline import max_joint_step, merge, parse_sequence, place
+
+MAX_STEP_RAD = 0.2  # a bigger jump in a straight-line plan means the arm would flip
+
+
+def to_points(traj, names):
+    """JointTrajectory -> timeline points, joints reordered to `names`."""
+    order = [list(traj.joint_names).index(n) for n in names]
+    points = []
+    for p in traj.points:
+        pick = lambda values: [values[i] for i in order] if len(values) else []
+        t = p.time_from_start.sec + p.time_from_start.nanosec * 1e-9
+        points.append((t, pick(p.positions), pick(p.velocities), pick(p.accelerations)))
+    return points
+
+
+def to_trajectory(points, names):
+    traj = JointTrajectory()
+    traj.joint_names = list(names)
+    for t, pos, vel, acc in points:
+        sec, nanosec = divmod(int(round(t * 1e9)), 10**9)
+        p = JointTrajectoryPoint()
+        p.positions, p.velocities, p.accelerations = list(pos), list(vel), list(acc)
+        p.time_from_start = Duration(sec=sec, nanosec=nanosec)
+        traj.points.append(p)
+    return traj
+
+
+class PlayNode(PressNode):
+    def __init__(self):
+        super().__init__('play', commands=False)
+        self.declare_parameter('beat', 8.0)
+        self.declare_parameter('travel_clearance', 0.10)  # fingertip above tallest cup
+        self.declare_parameter('required_buttons', [1, 2, 3])
+        self.create_subscription(String, '/sequence', self.on_sequence, 10)
+
+    def on_sequence(self, msg):
+        self.accept(msg.data)
+
+    def build(self, motion, steps):
+        """Plan everything. Returns a JointTrajectory, or raises ValueError."""
+        tool, hover, depth = (self.param(n) for n in ('tool_length', 'hover', 'depth'))
+        clearance = self.param('travel_clearance')
+        if clearance < hover:
+            raise ValueError('travel_clearance must be at least hover')
+        travel_z = max(p.z for p in self.buttons.values()) + clearance + tool
+        fast, slow = self.param('travel_speed'), self.param('press_speed')
+
+        segments, targets = [], []
+        state = self.joints
+
+        def add(traj, label, target=None, straight=True):
+            nonlocal state
+            if not traj or not traj.points:
+                raise ValueError(f'planning failed: {label}')
+            points = to_points(traj, traj.joint_names if not segments else names)
+            if straight and max_joint_step(points) > MAX_STEP_RAD:
+                raise ValueError(f'joint jump in straight-line plan: {label}')
+            if not segments:
+                names.extend(traj.joint_names)
+            segments.append(points)
+            targets.append(target)
+            state = end_state(traj)
+
+        def line(x, y, z, speed, label, target=None):
+            add(motion.plan_line(state, make_pose(x, y, z), speed), label, target)
+
+        names = []
+        presses = iter(schedule(steps, self.param('beat')))
+        at = None
+        for button, repeats in steps:
+            p = self.buttons[button]
+            hover_z, down_z = press_heights(p.z, tool, hover, depth)
+            if button != at:
+                if at is None:
+                    goal = motion.solve_ik(state, make_pose(p.x, p.y, travel_z))
+                    add(goal and motion.plan_joints(state, goal, fast),
+                        'approach', straight=False)
+                else:
+                    q = self.buttons[at]
+                    line(q.x, q.y, travel_z, fast, f'lift from {at}')
+                    line(p.x, p.y, travel_z, fast, f'move to {button}')
+                line(p.x, p.y, hover_z, fast, f'lower to {button}')
+                at = button
+            for _ in range(repeats):
+                t, _button = next(presses)
+                line(p.x, p.y, down_z, slow, f'press {button}', target=t)
+                line(p.x, p.y, hover_z, slow, f'release {button}')
+        p = self.buttons[at]
+        line(p.x, p.y, travel_z, fast, f'lift from {at}')
+        home = JointState(name=list(self.home.name), position=list(self.home.position))
+        add(motion.plan_joints(state, home, fast), 'return', straight=False)
+
+        starts = place([s[-1][0] for s in segments], targets)
+        return to_trajectory(merge(segments, starts), names)
+
+    def run_job(self, motion, data):
+        missing = [n for n in self.param('required_buttons') if n not in self.buttons]
+        if self.joints is None or missing:
+            self.get_logger().warn(f'Not ready: no joint state, or buttons {missing} not detected')
+            return
+        steps = parse_sequence(json.loads(data), self.buttons)
+        trajectory = self.build(motion, steps)
+        end = trajectory.points[-1].time_from_start
+        total = end.sec + end.nanosec * 1e-9
+        if self.param('dry_run'):
+            self.get_logger().info(f'[dry run] {len(steps)} steps plan and fit the beat, '
+                                   f'{total:.1f}s total')
+            return
+        # generous timeout: a low pendant speed slider stretches execution
+        if motion.execute(trajectory, timeout=total * 10 + 30):
+            self.get_logger().info('Sequence played')
+        else:
+            self.failed = True
+            self.get_logger().error('Execution failed. Check the arm and restart.')
+
+
+def main(args=None):
+    from planning.press_node import run
+    run(PlayNode, args)

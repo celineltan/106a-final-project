@@ -2,9 +2,10 @@ import os
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
+from launch.actions import DeclareLaunchArgument, GroupAction, IncludeLaunchDescription
+from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
-from launch.substitutions import LaunchConfiguration
+from launch.substitutions import LaunchConfiguration, PythonExpression
 from launch_ros.actions import Node
 
 
@@ -15,13 +16,23 @@ def include(package, filename, **arguments):
 
 
 def generate_launch_description():
+    detector = LaunchConfiguration('detector')
+    color = IfCondition(PythonExpression(["'", detector, "' == 'color'"]))
+    tag = IfCondition(PythonExpression(["'", detector, "' == 'tag'"]))
+    camera_frame = PythonExpression([
+        "'camera_depth_optical_frame' if '", detector,
+        "' == 'color' else 'camera_color_optical_frame'"])
     return LaunchDescription([
+        DeclareLaunchArgument('detector', default_value='color', choices=['color', 'tag']),
         DeclareLaunchArgument('launch_rviz', default_value='true'),
-        include('realsense2_camera', 'rs_launch.py'),
-        include('ros2_aruco', 'aruco_recognition.launch.py'),
+        include('realsense2_camera', 'rs_launch.py', **{'pointcloud.enable': 'true'}),
         include('ur_moveit_config', 'ur_moveit.launch.py',
                 ur_type='ur7e', launch_rviz=LaunchConfiguration('launch_rviz')),
-        Node(package='planning', executable='tf', output='screen'),
+        Node(package='planning', executable='tf', output='screen',
+             parameters=[{'child_frame': camera_frame}]),
         Node(package='planning', executable='planning_scene_obstacles', output='screen'),
-        Node(package='planning', executable='localizer', output='screen'),
+        Node(package='planning', executable='color_detector', output='screen', condition=color),
+        Node(package='planning', executable='localizer', output='screen', condition=tag),
+        # separate include so it only starts in tag mode
+        GroupAction([include('ros2_aruco', 'aruco_recognition.launch.py')], condition=tag),
     ])

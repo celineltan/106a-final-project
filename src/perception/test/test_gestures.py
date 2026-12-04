@@ -2,7 +2,8 @@ import math
 
 import pytest
 
-from perception.gestures import GestureTrigger, count_fingers
+from perception.gestures import (UNKNOWN, GestureTrigger, combine, count_fingers,
+                                 gesture_to_button)
 
 
 def hand(extended):
@@ -44,3 +45,29 @@ def test_trigger_ignores_flicker():
     t = GestureTrigger(hold_frames=3, release_frames=1)
     t.update(0)
     assert all(t.update(c) is None for c in [1, 1, 2, 1, 1, 2])
+
+
+def test_gesture_mapping():
+    assert gesture_to_button(None, 0.0) is None
+    assert gesture_to_button('Closed_Fist', 0.9) == 0
+    assert gesture_to_button('Victory', 0.9) == 2
+    assert gesture_to_button('Victory', 0.3) == UNKNOWN
+    assert gesture_to_button('ILoveYou', 0.9) == UNKNOWN
+
+
+def test_unknown_neither_arms_nor_fires():
+    t = GestureTrigger(hold_frames=2, release_frames=2)
+    assert all(t.update(UNKNOWN) is None for _ in range(5))
+    assert not t.armed
+    t.update(0)
+    t.update(0)
+    assert [t.update(v) for v in [UNKNOWN, UNKNOWN, 3, 3]] == [None, None, None, 3]
+
+
+def test_combine():
+    assert combine(None, 0.0, 0) is None
+    assert combine('Thumb_Up', 0.9, 1) == 6  # overrides the count
+    assert combine('Thumb_Up', 0.3, 1) == 1  # unsure: fall back to count
+    assert combine('Victory', 0.9, 2) == 2
+    assert combine('None', 0.9, 3) == 3
+    assert combine('Closed_Fist', 0.9, 1) == 0  # fist wins over a stray thumb

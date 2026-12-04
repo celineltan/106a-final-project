@@ -1,11 +1,10 @@
 # PLACEHOLDER offsets: measure on the real soundboard.
 # Offsets are from the marker centre, in the marker frame (meters):
 # x right, y up, z out of the marker face (button height above the marker).
-# Use marker id 1-5: the copied aruco_node treats those as 5 cm tags.
+# The soundboard has 4 buttons. Use marker id 1-5: the copied aruco_node treats those as 5 cm tags.
 marker_id: 1
 buttons:
   1: [0.08, 0.00, 0.01]
   2: [0.11, 0.00, 0.01]
   3: [0.14, 0.00, 0.01]
   4: [0.17, 0.00, 0.01]
-  5: [0.20, 0.00, 0.01]

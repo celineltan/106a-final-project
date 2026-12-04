@@ -1,4 +1,7 @@
-"""wrist_3_link -> camera_color_optical_frame (mount values from lab7)."""
+"""wrist_3_link -> camera optical frame (mount values from lab5/lab7).
+
+child_frame is the color frame for ArUco, the depth frame for the point cloud.
+"""
 import rclpy
 from geometry_msgs.msg import TransformStamped
 from rclpy.node import Node
@@ -12,7 +15,8 @@ class CameraMountTF(Node):
         t = TransformStamped()
         t.header.stamp = self.get_clock().now().to_msg()
         t.header.frame_id = 'wrist_3_link'
-        t.child_frame_id = 'camera_color_optical_frame'
+        self.declare_parameter('child_frame', 'camera_color_optical_frame')
+        t.child_frame_id = self.get_parameter('child_frame').value
         t.transform.translation.x = -0.025
         t.transform.translation.y = 0.13
         t.transform.translation.z = 0.0

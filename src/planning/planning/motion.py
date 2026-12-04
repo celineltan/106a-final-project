@@ -89,14 +89,14 @@ class Motion:
             return None
         return slow_down(res.solution.joint_trajectory, speed)
 
-    def execute(self, trajectory):
+    def execute(self, trajectory, timeout=60.0):
         if not self.exec.wait_for_server(timeout_sec=5.0):
             return False
         goal = FollowJointTrajectory.Goal(trajectory=trajectory)
         handle = self._wait(self.exec.send_goal_async(goal))
         if handle is None or not handle.accepted:
             return False
-        res = self._wait(handle.get_result_async(), timeout=60.0)
+        res = self._wait(handle.get_result_async(), timeout=timeout)
         if res is None:
             handle.cancel_goal_async()
             return False

@@ -23,7 +23,9 @@ setup(
     entry_points={
         'console_scripts': [
             'press = planning.press_node:main',
+            'play = planning.play_node:main',
             'localizer = planning.button_localizer:main',
+            'color_detector = planning.color_detector:main',
             'tf = planning.static_tf_transform:main',
             'planning_scene_obstacles = planning.planning_scene_obstacles:main',
         ],
