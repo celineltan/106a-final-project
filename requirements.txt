@@ -1,0 +1,4 @@
+# mp.solutions.hands is the legacy MediaPipe API, so keep the version pinned.
+mediapipe==0.10.21
+# ROS cv_bridge builds generally expect numpy 1.x
+numpy<2
