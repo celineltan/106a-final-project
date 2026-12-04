@@ -11,12 +11,12 @@ Show a hand gesture, the UR7e presses the matching soundboard button.
 | Path | What |
 |---|---|
 | `src/perception` | `gesture` (`usb_cam` image to `/button_command`), `keyboard` (typed stand-in) |
-| `src/planning` | `localizer` (ArUco to `/button_pose/<n>`), `press` (UR7e motion), bringup launch |
+| `src/planning` | `localizer` (ArUco to `/button_pose/button_<n>`), `press` (UR7e motion), bringup launch |
 | `src/ros2_aruco*` | copied unchanged from lab7 |
 | `tools/gesture_demo.py` | gesture sensing on a laptop, no ROS |
 
     webcam -> usb_cam -> /image_raw -> gesture -> /button_command -> press -> MoveIt -> UR7e
-    RealSense -> aruco_node -> TF -> localizer -> /button_pose/<n> -> press
+    RealSense -> aruco_node -> TF -> localizer -> /button_pose/button_<n> -> press
 
 ## Setup
     pip install -r requirements.txt
@@ -71,7 +71,7 @@ The board is assumed to lie flat, with the tool pressing straight down.
 
 ## Colored cups
 Bringup finds cups by color by default (`config/colors.yaml`): 1 green, 2 orange,
-3 magenta. Button 4 is unassigned. Use `detector:=tag` for the ArUco method.
+3 magenta. Button 4 is deactivated. Use `detector:=tag` for the ArUco method.
 
 - Put the cups **upside down** so the press lands on a flat top.
 - Tune the HSV ranges and the `workspace` box under lab lighting.
@@ -83,7 +83,7 @@ Bringup finds cups by color by default (`config/colors.yaml`): 1 green, 2 orange
 | Hands | Meaning |
 |---|---|
 | One open palm (other hand down or fist) | Start recording / stop |
-| Right 1-4 fingers + left 1-4 fingers | Add step: button (right), presses in that beat (left) |
+| Right 1-3 fingers + left 1-4 fingers | Add step: button (right), presses in that beat (left) |
 | Both open palms | Cancel |
 | Fists or no hands | Ready for the next command |
 

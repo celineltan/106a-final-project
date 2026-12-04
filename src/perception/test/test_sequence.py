@@ -13,6 +13,8 @@ def test_commands():
     assert two_hand_command(3, 2) == 32
     assert two_hand_command(3, None) == UNKNOWN  # half a step
     assert two_hand_command(5, 2) == UNKNOWN
+    assert two_hand_command(4, 1) == UNKNOWN  # button 4 is off
+    assert two_hand_command(1, 4) == 14  # four repeats still allowed
 
 
 def test_record_through_trigger():

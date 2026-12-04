@@ -1,12 +1,12 @@
 """Two-hand commands -> recorded sequence -> press times. No ROS or MediaPipe.
 
-Right hand fingers (1-4): which button. Left hand fingers (1-4): how many presses
+Right hand fingers (1-3): which button. Left hand fingers (1-4): how many presses
 in that beat. One open palm (5) with the other hand down or in a fist: start, and
 again to stop. Both open palms: cancel. Fists or no hands: ready for the next one.
 """
 from perception.gestures import UNKNOWN
 
-NUM_BUTTONS = 4
+NUM_BUTTONS = 3  # set to 4 once there is a fourth cup
 MAX_REPEATS = 4
 TOGGLE = 100
 CANCEL = 200

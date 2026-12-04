@@ -1,4 +1,4 @@
-"""RealSense colored point cloud -> /button_pose/<n> for each colored cup.
+"""RealSense colored point cloud -> /button_pose/button_<n> for each colored cup.
 
 Like button_localizer, each position is latched from the viewing pose after
 enough consistent samples. Restart to look again.
@@ -18,7 +18,7 @@ from sensor_msgs.msg import PointCloud2
 from tf2_ros import Buffer, TransformException, TransformListener
 
 from planning.color_geometry import find_cup
-from planning.press_geometry import median_position, quat_to_matrix
+from planning.press_geometry import button_topic, median_position, quat_to_matrix
 
 
 def cloud_to_arrays(msg):
@@ -43,7 +43,7 @@ class ColorDetector(Node):
         self.buttons = {int(k): v for k, v in self.cfg['buttons'].items()}
         self.samples = {n: [] for n in self.buttons}
         self.latched = {}
-        self.pubs = {n: self.create_publisher(PointStamped, f'/button_pose/{n}', 10)
+        self.pubs = {n: self.create_publisher(PointStamped, button_topic(n), 10)
                      for n in self.buttons}
         self.tf_buffer = Buffer()
         self.tf_listener = TransformListener(self.tf_buffer, self)

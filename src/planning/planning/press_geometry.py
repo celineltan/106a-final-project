@@ -2,6 +2,11 @@
 import numpy as np
 
 
+def button_topic(n):
+    """ROS 2 name parts may not start with a digit, so not /button_pose/1."""
+    return f'/button_pose/button_{n}'
+
+
 def quat_to_matrix(q):
     """(x, y, z, w) -> 3x3 rotation matrix."""
     x, y, z, w = np.asarray(q, float) / np.linalg.norm(q)

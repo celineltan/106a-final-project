@@ -12,7 +12,7 @@ from sensor_msgs.msg import JointState
 from std_msgs.msg import Int32
 
 from planning.motion import Motion, make_pose
-from planning.press_geometry import press_heights
+from planning.press_geometry import button_topic, press_heights
 
 
 def end_state(trajectory):
@@ -26,7 +26,7 @@ class PressNode(Node):
     def __init__(self, name='press', commands=True):
         super().__init__(name)
         self.declare_parameter('dry_run', True)
-        self.declare_parameter('num_buttons', 4)
+        self.declare_parameter('num_buttons', 3)
         self.declare_parameter('tool_length', 0.17)  # tool0 to fingertip, MEASURE
         self.declare_parameter('hover', 0.05)
         self.declare_parameter('depth', 0.003)
@@ -44,7 +44,7 @@ class PressNode(Node):
             self.create_subscription(Int32, '/button_command', self.on_command, 10)
         for n in range(1, self.param('num_buttons') + 1):
             self.create_subscription(
-                PointStamped, f'/button_pose/{n}',
+                PointStamped, button_topic(n),
                 lambda msg, n=n: self.buttons.__setitem__(n, msg.point), 1)
 
     def param(self, name):

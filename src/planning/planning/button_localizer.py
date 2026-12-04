@@ -2,7 +2,7 @@
 
 Positions are latched once enough consistent samples arrive, because the wrist
 camera loses sight of the marker when the arm moves over the buttons.
-Publishes /button_pose/<n> (geometry_msgs/PointStamped).
+Publishes /button_pose/button_<n> (geometry_msgs/PointStamped).
 """
 import os
 
@@ -14,7 +14,7 @@ from rclpy.node import Node
 from rclpy.time import Time
 from tf2_ros import Buffer, TransformException, TransformListener
 
-from planning.press_geometry import button_in_base, median_position
+from planning.press_geometry import button_in_base, button_topic, median_position
 
 
 class ButtonLocalizer(Node):
@@ -32,7 +32,7 @@ class ButtonLocalizer(Node):
         self.latched = None
         self.tf_buffer = Buffer()
         self.tf_listener = TransformListener(self.tf_buffer, self)
-        self.pubs = {n: self.create_publisher(PointStamped, f'/button_pose/{n}', 10)
+        self.pubs = {n: self.create_publisher(PointStamped, button_topic(n), 10)
                      for n in self.buttons}
         self.create_timer(0.1, self.tick)
 

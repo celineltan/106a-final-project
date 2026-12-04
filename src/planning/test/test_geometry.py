@@ -3,7 +3,7 @@ from types import SimpleNamespace as NS
 import numpy as np
 import pytest
 
-from planning.press_geometry import button_in_base, median_position, press_heights
+from planning.press_geometry import button_in_base, button_topic, median_position, press_heights
 from planning.trajectory_utils import slow_down
 
 
@@ -31,3 +31,8 @@ def test_slow_down():
     slow_down(NS(points=[pt]), 0.5)
     assert (pt.time_from_start.sec, pt.time_from_start.nanosec) == (3, 0)
     assert pt.velocities == [0.5] and pt.accelerations == [0.25]
+
+
+def test_button_topic_is_a_valid_ros_name():
+    for n in range(1, 9):
+        assert all(part and not part[0].isdigit() for part in button_topic(n)[1:].split('/'))
