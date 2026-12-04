@@ -25,7 +25,8 @@ def end_state(trajectory):
 class PressNode(Node):
     def __init__(self, name='press', commands=True):
         super().__init__(name)
-        self.declare_parameter('dry_run', True)
+        if commands:
+            self.declare_parameter('dry_run', True)
         self.declare_parameter('num_buttons', 3)
         self.declare_parameter('tool_length', 0.17)  # tool0 to fingertip, MEASURE
         self.declare_parameter('hover', 0.05)

@@ -93,13 +93,13 @@ Bringup finds cups by color by default (`config/colors.yaml`): 1 green, 2 orange
 ### Playing a sequence on the arm
 With bringup running, run `play` **instead of** `press`:
 
-    ros2 run planning play                    # dry run: plans and checks timing
+    ros2 run planning play                    # executes after planning and timing checks
     ros2 run perception sequence
 
 It plans the whole sequence first and sends one trajectory. Presses land
 `beat` seconds apart per step (default 8; `-p beat:=10.0`), split evenly by
 repeats. It refuses if cups 1-3 are not all detected or the beat is too short.
-Before `dry_run:=false`, do the checklist above. The first approach and the
+Before sending a sequence, do the checklist above. The first approach and the
 return use RRT, which does not know about the cups, so check them in RViz.
 A pendant speed slider below 100% stretches the beat.
 

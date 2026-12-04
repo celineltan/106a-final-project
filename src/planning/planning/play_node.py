@@ -2,7 +2,7 @@
 
 Start pose -> (RRT) above first cup -> taps; between cups: up, across, down in
 straight lines -> (RRT) back to start. Each press bottoms out on its beat.
-dry_run is on by default. Do not run `press` at the same time.
+Playback executes after planning succeeds. Do not run `press` at the same time.
 """
 import json
 
@@ -122,10 +122,6 @@ class PlayNode(PressNode):
         trajectory = self.build(motion, steps)
         end = trajectory.points[-1].time_from_start
         total = end.sec + end.nanosec * 1e-9
-        if self.param('dry_run'):
-            self.get_logger().info(f'[dry run] {len(steps)} steps plan and fit the beat, '
-                                   f'{total:.1f}s total')
-            return
         # generous timeout: a low pendant speed slider stretches execution
         if motion.execute(trajectory, timeout=total * 10 + 30):
             self.get_logger().info('Sequence played')
