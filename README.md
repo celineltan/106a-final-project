@@ -71,7 +71,7 @@ The board is assumed to lie flat, with the tool pressing straight down.
 
 ## Colored cups
 Bringup finds cups by color by default (`config/colors.yaml`): 1 green, 2 orange,
-3 magenta. Button 4 is deactivated. Use `detector:=tag` for the ArUco method.
+3 magenta. Button 4 is deactivated. `detector:=tag` (ArUco) needs a `camera_color_optical_frame` link, which `tf` no longer publishes.
 
 - Put the cups **upside down** so the press lands on a flat top.
 - Tune the HSV ranges and the `workspace` box under lab lighting.

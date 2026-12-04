@@ -19,9 +19,6 @@ def generate_launch_description():
     detector = LaunchConfiguration('detector')
     color = IfCondition(PythonExpression(["'", detector, "' == 'color'"]))
     tag = IfCondition(PythonExpression(["'", detector, "' == 'tag'"]))
-    camera_frame = PythonExpression([
-        "'camera_depth_optical_frame' if '", detector,
-        "' == 'color' else 'camera_color_optical_frame'"])
     return LaunchDescription([
         DeclareLaunchArgument('detector', default_value='color', choices=['color', 'tag']),
         DeclareLaunchArgument('launch_rviz', default_value='true'),
@@ -31,8 +28,7 @@ def generate_launch_description():
         }),
         include('ur_moveit_config', 'ur_moveit.launch.py',
                 ur_type='ur7e', launch_rviz=LaunchConfiguration('launch_rviz')),
-        Node(package='planning', executable='tf', output='screen',
-             parameters=[{'child_frame': camera_frame}]),
+        Node(package='planning', executable='tf', output='screen'),
         Node(package='planning', executable='planning_scene_obstacles', output='screen'),
         Node(package='planning', executable='color_detector', output='screen', condition=color),
         Node(package='planning', executable='localizer', output='screen', condition=tag),
