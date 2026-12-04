@@ -10,13 +10,13 @@ Show 1-5 fingers, the UR7e presses the matching soundboard button.
 ## Layout
 | Path | What |
 |---|---|
-| `src/perception` | `gesture` (webcam to `/button_command`), `keyboard` (typed stand-in) |
+| `src/perception` | `gesture` (`usb_cam` image to `/button_command`), `keyboard` (typed stand-in) |
 | `src/planning` | `localizer` (ArUco to `/button_pose/<n>`), `press` (UR7e motion), bringup launch |
 | `src/ros2_aruco*` | copied unchanged from lab7 |
 | `tools/gesture_demo.py` | gesture sensing on a laptop, no ROS |
 
-    webcam -> gesture -> /button_command -> press -> MoveIt -> UR7e
-    RealSense -> aruco_node -> TF -> localizer -> /button_pose/<n> -^
+    webcam -> usb_cam -> /image_raw -> gesture -> /button_command -> press -> MoveIt -> UR7e
+    RealSense -> aruco_node -> TF -> localizer -> /button_pose/<n> -> press
 
 ## Setup
     pip install -r requirements.txt
@@ -31,7 +31,13 @@ separate terminals:
 
     ros2 launch planning bringup.launch.py
     ros2 run planning press                 # dry run: plans only
-    ros2 run perception keyboard            # or: ros2 run perception gesture
+    ros2 run usb_cam usb_cam_node_exe       # webcam facing you (skip if using keyboard)
+    ros2 run perception gesture             # or: ros2 run perception keyboard
+
+`gesture` reads `/image_raw`; change it with `-p image_topic:=...`. To skip
+`usb_cam` and open the webcam directly:
+
+    ros2 run perception gesture --ros-args -p image_topic:="''" -p camera_index:=0
 
 Gestures: make a fist (arms the trigger), then hold 1-5 fingers.
 
