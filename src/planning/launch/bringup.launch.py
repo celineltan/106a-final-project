@@ -25,7 +25,10 @@ def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument('detector', default_value='color', choices=['color', 'tag']),
         DeclareLaunchArgument('launch_rviz', default_value='true'),
-        include('realsense2_camera', 'rs_launch.py', **{'pointcloud.enable': 'true'}),
+        include('realsense2_camera', 'rs_launch.py', **{
+            'pointcloud.enable': 'true',
+            'rgb_camera.color_profile': '1920x1080x30',
+        }),
         include('ur_moveit_config', 'ur_moveit.launch.py',
                 ur_type='ur7e', launch_rviz=LaunchConfiguration('launch_rviz')),
         Node(package='planning', executable='tf', output='screen',

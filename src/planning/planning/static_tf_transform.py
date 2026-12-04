@@ -1,6 +1,7 @@
-"""wrist_3_link -> camera optical frame (mount values from lab5/lab7).
+"""wrist_3_link -> camera_depth_optical_frame, same as lab5.
 
-child_frame is the color frame for ArUco, the depth frame for the point cloud.
+Resent at 20 Hz: the RealSense driver also publishes a parent for this frame.
+child_frame is only changed by the launch file in detector:=tag mode.
 """
 import rclpy
 from geometry_msgs.msg import TransformStamped
@@ -8,25 +9,28 @@ from rclpy.node import Node
 from tf2_ros import StaticTransformBroadcaster
 
 
-class CameraMountTF(Node):
+class ConstantTransformPublisher(Node):
     def __init__(self):
-        super().__init__('camera_mount_tf')
+        super().__init__('constant_tf_publisher')
         self.br = StaticTransformBroadcaster(self)
-        t = TransformStamped()
-        t.header.stamp = self.get_clock().now().to_msg()
-        t.header.frame_id = 'wrist_3_link'
-        self.declare_parameter('child_frame', 'camera_color_optical_frame')
-        t.child_frame_id = self.get_parameter('child_frame').value
-        t.transform.translation.x = -0.025
-        t.transform.translation.y = 0.13
-        t.transform.translation.z = 0.0
-        t.transform.rotation.w = 1.0
-        self.br.sendTransform(t)
+        self.declare_parameter('child_frame', 'camera_depth_optical_frame')
+        self.transform = TransformStamped()
+        self.transform.header.frame_id = 'wrist_3_link'
+        self.transform.child_frame_id = self.get_parameter('child_frame').value
+        self.transform.transform.translation.x = -0.025
+        self.transform.transform.translation.y = 0.13
+        self.transform.transform.translation.z = 0.0
+        self.transform.transform.rotation.w = 1.0  # no rotation
+        self.create_timer(0.05, self.broadcast_tf)
+
+    def broadcast_tf(self):
+        self.transform.header.stamp = self.get_clock().now().to_msg()
+        self.br.sendTransform(self.transform)
 
 
 def main(args=None):
     rclpy.init(args=args)
-    node = CameraMountTF()
+    node = ConstantTransformPublisher()
     try:
         rclpy.spin(node)
     except KeyboardInterrupt:
