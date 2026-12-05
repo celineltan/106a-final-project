@@ -1,7 +1,7 @@
 """One hand -> /button_command (std_msgs/Int32), one press per gesture.
 
-mode:='both' (default): fingers 1-5, thumbs up/down and I-love-you send 6-8.
-mode:='gesture' uses named gestures only, mode:='count' counts fingers only.
+mode:='count' (default): fingers 1-5, plus hand shapes for 6-8 (see gestures.py).
+mode:='both' and 'gesture' use the Gesture Recognizer model instead.
 Reads the usb_cam image topic by default; image_topic:='' opens the webcam with
 OpenCV (camera_index). Use a camera facing the person, not the wrist RealSense.
 """
@@ -15,7 +15,7 @@ from perception.recognizers import make_reader
 class GestureNode(CameraNode):
     def __init__(self):
         super().__init__('gesture')
-        self.declare_parameter('mode', 'both')
+        self.declare_parameter('mode', 'count')
         self.declare_parameter('model_path', '~/106a-final-project/models/gesture_recognizer.task')
         self.declare_parameter('hold_frames', 10)
         self.declare_parameter('release_frames', 5)

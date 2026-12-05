@@ -12,8 +12,9 @@ def test_commands():
     assert two_hand_command(5, 5) == CANCEL
     assert two_hand_command(3, 2) == 32
     assert two_hand_command(3, None) == UNKNOWN  # half a step
-    assert two_hand_command(5, 2) == UNKNOWN
-    assert two_hand_command(4, 1) == UNKNOWN  # button 4 is off
+    assert two_hand_command(5, 2) == 52  # right open palm with a left count is button 5
+    assert two_hand_command(8, 1) == 81
+    assert two_hand_command(8, None) == UNKNOWN
     assert two_hand_command(1, 4) == 14  # four repeats still allowed
 
 

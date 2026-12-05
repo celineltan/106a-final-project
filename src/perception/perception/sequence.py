@@ -1,19 +1,19 @@
 """Two-hand commands -> recorded sequence -> press times. No ROS or MediaPipe.
 
-Right hand fingers (1-3): which button. Left hand fingers (1-4): how many presses
+Right hand number (1-8, see gestures.hand_number): which button. Left hand fingers (1-4): how many presses
 in that beat. One open palm (5) with the other hand down or in a fist: start, and
 again to stop. Both open palms: cancel. Fists or no hands: ready for the next one.
 """
 from perception.gestures import UNKNOWN
 
-NUM_BUTTONS = 3  # set to 4 once there is a fourth cup
+NUM_BUTTONS = 8
 MAX_REPEATS = 4
 TOGGLE = 100
 CANCEL = 200
 
 
 def two_hand_command(right, left):
-    """right/left: finger count 0-5 or None if that hand is not visible.
+    """right: hand number 0-8, left: finger count 0-5, None if not visible.
 
     Returns 0 (release), TOGGLE, CANCEL, a step code (10*button + repeats)
     or UNKNOWN. Feed the result to GestureTrigger.

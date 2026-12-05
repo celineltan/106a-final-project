@@ -52,8 +52,16 @@ def _dist(a, b):
     return math.hypot(a[0] - b[0], a[1] - b[1])
 
 
-def count_fingers(landmarks, margin=1.1):
-    """Number of extended fingers (0-5) from 21 (x, y) landmarks in pixels.
+# (thumb, index, middle, ring, pinky) shapes that mean buttons 6-8
+SPECIAL_SHAPES = {
+    (True, False, False, False, True): 6,   # thumb + pinky ("call me")
+    (False, True, False, False, True): 7,   # index + pinky (horns)
+    (True, True, False, False, True): 8,    # thumb + index + pinky (I love you)
+}
+
+
+def finger_states(landmarks, margin=1.1):
+    """[thumb, index, middle, ring, pinky] extended, from 21 (x, y) landmarks.
 
     A finger is extended when its tip is clearly farther from the wrist than its
     middle joint. The thumb is compared against the pinky base instead. Both
@@ -61,12 +69,21 @@ def count_fingers(landmarks, margin=1.1):
     """
     if len(landmarks) != 21:
         raise ValueError(f'expected 21 landmarks, got {len(landmarks)}')
-    wrist = landmarks[WRIST]
-    count = sum(_dist(landmarks[tip], wrist) > margin * _dist(landmarks[pip], wrist)
-                for tip, pip in FINGERS)
-    base = landmarks[PINKY_MCP]
-    count += _dist(landmarks[THUMB_TIP], base) > margin * _dist(landmarks[THUMB_IP], base)
-    return int(count)
+    wrist, base = landmarks[WRIST], landmarks[PINKY_MCP]
+    thumb = _dist(landmarks[THUMB_TIP], base) > margin * _dist(landmarks[THUMB_IP], base)
+    return [thumb] + [_dist(landmarks[tip], wrist) > margin * _dist(landmarks[pip], wrist)
+                      for tip, pip in FINGERS]
+
+
+def count_fingers(landmarks, margin=1.1):
+    """Number of extended fingers (0-5)."""
+    return int(sum(finger_states(landmarks, margin)))
+
+
+def hand_number(landmarks):
+    """Button number 0-8: a special shape for 6-8, otherwise the finger count."""
+    states = finger_states(landmarks)
+    return SPECIAL_SHAPES.get(tuple(bool(v) for v in states), int(sum(states)))
 
 
 class GestureTrigger:

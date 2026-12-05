@@ -15,7 +15,7 @@ from perception.recognizers import make_reader  # noqa: E402
 
 parser = argparse.ArgumentParser()
 parser.add_argument('camera', type=int, nargs='?', default=0)
-parser.add_argument('--mode', choices=['both', 'gesture', 'count'], default='both')
+parser.add_argument('--mode', choices=['both', 'gesture', 'count'], default='count')
 parser.add_argument('--model', default=os.path.join(ROOT, 'models', 'gesture_recognizer.task'))
 args = parser.parse_args()
 

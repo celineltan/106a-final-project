@@ -8,7 +8,7 @@ import os
 
 import cv2
 
-from perception.gestures import combine, count_fingers, gesture_to_button
+from perception.gestures import combine, count_fingers, gesture_to_button, hand_number
 
 MODEL_URL = ('https://storage.googleapis.com/mediapipe-models/gesture_recognizer/'
              'gesture_recognizer/float16/latest/gesture_recognizer.task')
@@ -23,8 +23,8 @@ class CountReader:
         points = self.tracker.landmarks(bgr)
         if points is None:
             return None, 'no hand'
-        n = count_fingers(points)
-        return n, f'{n} fingers'
+        n = hand_number(points)
+        return n, f'number {n}'
 
 
 class GestureReader:

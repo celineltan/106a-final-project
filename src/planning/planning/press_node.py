@@ -1,15 +1,18 @@
 """/button_command -> hover over button -> straight down -> straight up -> home.
 
-dry_run is on by default: it plans every segment but never moves the arm.
+MOVES THE ARM by default. -p dry_run:=true plans every segment without moving.
+The gripper must be open at start; it is toggled closed before the first press.
 Commands that arrive while a press is running are dropped.
 """
 import copy
+import time
 
 import rclpy
-from geometry_msgs.msg import PointStamped
+from geometry_msgs.msg import Point, PointStamped
 from rclpy.node import Node
 from sensor_msgs.msg import JointState
 from std_msgs.msg import Int32
+from std_srvs.srv import Trigger
 
 from planning.motion import Motion, make_pose
 from planning.press_geometry import button_topic, press_heights
@@ -26,11 +29,17 @@ class PressNode(Node):
     def __init__(self, name='press', commands=True):
         super().__init__(name)
         if commands:
-            self.declare_parameter('dry_run', True)
-        self.declare_parameter('num_buttons', 3)
+            self.declare_parameter('dry_run', False)
+        self.declare_parameter('num_buttons', 8)
         self.declare_parameter('tool_length', 0.17)  # tool0 to fingertip, MEASURE
         self.declare_parameter('hover', 0.05)
-        self.declare_parameter('depth', 0.003)
+        self.declare_parameter('depth', 0.004)
+        # fine correction added to every detected button, base_link meters
+        self.declare_parameter('x_offset', 0.0)
+        self.declare_parameter('y_offset', 0.0)
+        self.declare_parameter('z_offset', 0.0)
+        # /toggle_gripper only toggles: the gripper must be OPEN when this node starts
+        self.declare_parameter('close_gripper', True)
         self.declare_parameter('travel_speed', 0.3)
         self.declare_parameter('press_speed', 0.15)
 
@@ -40,6 +49,8 @@ class PressNode(Node):
         self.pending = None
         self.busy = False
         self.failed = False
+        self.gripper_closed = False
+        self.gripper = self.create_client(Trigger, '/toggle_gripper')
         self.create_subscription(JointState, '/joint_states', self.on_joints, 1)
         if commands:
             self.create_subscription(Int32, '/button_command', self.on_command, 10)
@@ -70,11 +81,34 @@ class PressNode(Node):
     def run_job(self, motion, job):
         self.press(motion, job)
 
+    def target(self, n):
+        """Detected position of button n with the fine offsets applied."""
+        p = self.buttons[n]
+        return Point(x=p.x + self.param('x_offset'), y=p.y + self.param('y_offset'),
+                     z=p.z + self.param('z_offset'))
+
+    def close_gripper(self):
+        """Toggle once per run, before the first real motion. Raises if it fails."""
+        if not self.param('close_gripper') or self.gripper_closed:
+            return
+        if not self.gripper.wait_for_service(timeout_sec=5.0):
+            raise ValueError('/toggle_gripper is not available, not moving')
+        future = self.gripper.call_async(Trigger.Request())
+        rclpy.spin_until_future_complete(self, future, timeout_sec=5.0)
+        # even if unconfirmed, never toggle twice: that could open it again
+        self.gripper_closed = True
+        if not future.done() or not future.result().success:
+            self.failed = True
+            raise ValueError('Gripper toggle not confirmed, not moving. Check it and restart.')
+        deadline = time.monotonic() + 2.0  # let the fingers finish moving
+        while time.monotonic() < deadline:
+            rclpy.spin_once(self, timeout_sec=0.1)
+
     def press(self, motion, n):
         if self.joints is None or n not in self.buttons:
             self.get_logger().warn(f'No joint state or position for button {n}')
             return
-        p = self.buttons[n]
+        p = self.target(n)
         hover_z, down_z = press_heights(p.z, self.param('tool_length'),
                                         self.param('hover'), self.param('depth'))
         hover, down = make_pose(p.x, p.y, hover_z), make_pose(p.x, p.y, down_z)
@@ -92,6 +126,7 @@ class PressNode(Node):
         if self.param('dry_run'):
             self.get_logger().info(f'[dry run] button {n} plans OK (hover z={hover_z:.3f})')
             return
+        self.close_gripper()
         for label, traj in [('hover', to_hover), ('press', push), ('lift', lift), ('home', back)]:
             if not motion.execute(traj):
                 self.failed = True

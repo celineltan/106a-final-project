@@ -71,3 +71,11 @@ def test_combine():
     assert combine('Victory', 0.9, 2) == 2
     assert combine('None', 0.9, 3) == 3
     assert combine('Closed_Fist', 0.9, 1) == 0  # fist wins over a stray thumb
+
+
+def test_hand_numbers_for_eight_buttons():
+    from perception.gestures import hand_number
+    shapes = {6: (1, 0, 0, 0, 1), 7: (0, 1, 0, 0, 1), 8: (1, 1, 0, 0, 1),
+              2: (0, 1, 1, 0, 0), 3: (0, 1, 1, 1, 0), 5: (1, 1, 1, 1, 1), 0: (0, 0, 0, 0, 0)}
+    for number, shape in shapes.items():
+        assert hand_number(hand([bool(v) for v in shape])) == number

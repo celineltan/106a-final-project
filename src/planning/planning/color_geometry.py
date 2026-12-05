@@ -3,8 +3,16 @@ import numpy as np
 
 
 def color_mask(hsv, low, high):
-    """hsv: (N, 3) in OpenCV scale. low/high: inclusive [h, s, v] bounds."""
-    return np.all((hsv >= np.asarray(low)) & (hsv <= np.asarray(high)), axis=1)
+    """hsv: (N, 3) in OpenCV scale. low/high: inclusive [h, s, v] bounds.
+
+    low hue > high hue means the range wraps around 179 -> 0 (reds).
+    """
+    h = hsv[:, 0]
+    if low[0] <= high[0]:
+        hue = (h >= low[0]) & (h <= high[0])
+    else:
+        hue = (h >= low[0]) | (h <= high[0])
+    return hue & np.all((hsv[:, 1:] >= np.asarray(low[1:])) & (hsv[:, 1:] <= np.asarray(high[1:])), axis=1)
 
 
 def find_cup(points, hsv, low, high, min_points=200, max_radius=0.08,

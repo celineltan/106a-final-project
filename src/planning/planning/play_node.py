@@ -50,7 +50,7 @@ class PlayNode(PressNode):
         super().__init__('play', commands=False)
         self.declare_parameter('beat', 8.0)
         self.declare_parameter('travel_clearance', 0.10)  # fingertip above tallest cup
-        self.declare_parameter('required_buttons', [1, 2, 3])
+        self.declare_parameter('required_buttons', list(range(1, 9)))
         self.create_subscription(String, '/sequence', self.on_sequence, 10)
 
     def on_sequence(self, msg):
@@ -62,7 +62,7 @@ class PlayNode(PressNode):
         clearance = self.param('travel_clearance')
         if clearance < hover:
             raise ValueError('travel_clearance must be at least hover')
-        travel_z = max(p.z for p in self.buttons.values()) + clearance + tool
+        travel_z = max(self.target(n).z for n in self.buttons) + clearance + tool
         fast, slow = self.param('travel_speed'), self.param('press_speed')
 
         segments, targets = [], []
@@ -88,7 +88,7 @@ class PlayNode(PressNode):
         presses = iter(schedule(steps, self.param('beat')))
         at = None
         for button, repeats in steps:
-            p = self.buttons[button]
+            p = self.target(button)
             hover_z, down_z = press_heights(p.z, tool, hover, depth)
             if button != at:
                 if at is None:
@@ -96,7 +96,7 @@ class PlayNode(PressNode):
                     add(goal and motion.plan_joints(state, goal, fast),
                         'approach', straight=False)
                 else:
-                    q = self.buttons[at]
+                    q = self.target(at)
                     line(q.x, q.y, travel_z, fast, f'lift from {at}')
                     line(p.x, p.y, travel_z, fast, f'move to {button}')
                 line(p.x, p.y, hover_z, fast, f'lower to {button}')
@@ -105,7 +105,7 @@ class PlayNode(PressNode):
                 t, _button = next(presses)
                 line(p.x, p.y, down_z, slow, f'press {button}', target=t)
                 line(p.x, p.y, hover_z, slow, f'release {button}')
-        p = self.buttons[at]
+        p = self.target(at)
         line(p.x, p.y, travel_z, fast, f'lift from {at}')
         home = JointState(name=list(self.home.name), position=list(self.home.position))
         add(motion.plan_joints(state, home, fast), 'return', straight=False)
@@ -122,6 +122,7 @@ class PlayNode(PressNode):
         trajectory = self.build(motion, steps)
         end = trajectory.points[-1].time_from_start
         total = end.sec + end.nanosec * 1e-9
+        self.close_gripper()
         # generous timeout: a low pendant speed slider stretches execution
         if motion.execute(trajectory, timeout=total * 10 + 30):
             self.get_logger().info('Sequence played')

@@ -1,15 +1,26 @@
-# Right-hand finger count -> cup color.
+# Button number -> cup color.
 buttons:
-  1: green
-  2: orange
-  3: magenta
+  1: blue
+  2: green
+  3: light_pink
+  4: orange
+  5: dark_pink
+  6: red
+  7: yellow
+  8: purple
 
-# STARTING GUESSES, tune under lab lighting (lab5 hsv_tuner).
-# [hue 0-179, saturation, value], OpenCV scale.
+# STARTING GUESSES, tune every one under lab lighting (lab5 hsv_tuner).
+# [hue 0-179, saturation, value], OpenCV scale. low hue > high hue wraps past 179.
+# Ranges must not overlap. The two pinks differ mainly in saturation.
 colors:
-  green:   {low: [40, 80, 50],    high: [85, 255, 255]}
-  orange:  {low: [5, 130, 100],   high: [22, 255, 255]}
-  magenta: {low: [140, 80, 60],   high: [172, 255, 255]}
+  blue:       {low: [95, 80, 50],    high: [119, 255, 255]}
+  green:      {low: [40, 80, 50],    high: [85, 255, 255]}
+  light_pink: {low: [145, 40, 120],  high: [6, 129, 255]}
+  orange:     {low: [7, 130, 100],   high: [22, 255, 255]}
+  dark_pink:  {low: [145, 130, 60],  high: [172, 255, 255]}
+  red:        {low: [173, 130, 50],  high: [6, 255, 255]}
+  yellow:     {low: [23, 90, 100],   high: [35, 255, 255]}
+  purple:     {low: [120, 50, 40],   high: [144, 255, 255]}
 
 # Only look inside this box in base_link (meters). Tighten it around the cups.
 workspace:

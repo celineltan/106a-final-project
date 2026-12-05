@@ -30,7 +30,7 @@ pose where the wrist camera sees the marker; that pose is also "home". Then, in
 separate terminals:
 
     ros2 launch planning bringup.launch.py
-    ros2 run planning press                 # dry run: plans only
+    ros2 run planning press --ros-args -p dry_run:=true   # plans only
     ros2 run usb_cam usb_cam_node_exe       # webcam facing you (skip if using keyboard)
     ros2 run perception gesture             # or: ros2 run perception keyboard
 
@@ -56,7 +56,7 @@ Other modes: `-p mode:=count` (fingers only, no model file) or `-p mode:=gesture
 (named gestures only: point=1, victory=2, thumb up=3, thumb down=4, palm=5).
 In the demo use `--mode`.
 
-## Before setting `dry_run:=false`
+## Before moving the arm
 - [ ] Measure button offsets into `src/planning/config/buttons.yaml`
 - [ ] Measure `tool_length` (tool0 to fingertip); keep gripper closed
 - [ ] Check `config/obstacles.yaml` (copied from lab5) matches the station, add the soundboard
@@ -70,8 +70,25 @@ In the demo use `--mode`.
 The board is assumed to lie flat, with the tool pressing straight down.
 
 ## Colored cups
-Bringup finds cups by color by default (`config/colors.yaml`): 1 green, 2 orange,
-3 magenta. Button 4 is deactivated. `detector:=tag` (ArUco) needs a `camera_color_optical_frame` link, which `tf` no longer publishes.
+Bringup finds cups by color (`config/colors.yaml`):
+
+| 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
+|---|---|---|---|---|---|---|---|
+| blue | green | light pink | orange | dark pink | red | yellow | purple |
+
+Buttons 1-5 are that many fingers. 6 = thumb + pinky, 7 = index + pinky,
+8 = thumb + index + pinky.
+
+### Press defaults
+`press` **moves the arm by default**, presses 4 mm deep and closes the gripper
+before its first motion. `play` moves the arm too, with the same depth and gripper
+behaviour.
+
+- **Open the gripper before every start.** `/toggle_gripper` only toggles, so a
+  closed gripper would open. Otherwise add `-p close_gripper:=false`.
+- Plan without moving (`press` only): `-p dry_run:=true`
+- Fine tuning: `-p depth:=0.003` (max 0.01), `-p x_offset:=0.001`, and
+  `y_offset` / `z_offset` (base_link, meters)
 
 - Put the cups **upside down** so the press lands on a flat top.
 - Tune the HSV ranges and the `workspace` box under lab lighting.
@@ -83,7 +100,7 @@ Bringup finds cups by color by default (`config/colors.yaml`): 1 green, 2 orange
 | Hands | Meaning |
 |---|---|
 | One open palm (other hand down or fist) | Start recording / stop |
-| Right 1-3 fingers + left 1-4 fingers | Add step: button (right), presses in that beat (left) |
+| Right 1-8 + left 1-4 fingers | Add step: button (right), presses in that beat (left) |
 | Both open palms | Cancel |
 | Fists or no hands | Ready for the next command |
 
@@ -98,7 +115,7 @@ With bringup running, run `play` **instead of** `press`:
 
 It plans the whole sequence first and sends one trajectory. Presses land
 `beat` seconds apart per step (default 8; `-p beat:=10.0`), split evenly by
-repeats. It refuses if cups 1-3 are not all detected or the beat is too short.
+repeats. It refuses if cups 1-8 are not all detected or the beat is too short.
 Before sending a sequence, do the checklist above. The first approach and the
 return use RRT, which does not know about the cups, so check them in RViz.
 A pendant speed slider below 100% stretches the beat.

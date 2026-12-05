@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 
 from planning.color_geometry import find_cup
 
@@ -27,3 +28,22 @@ def test_rejects_missing_and_duplicate():
     assert find_cup(points, hsv, LOW, HIGH) is None
     points, hsv = join(cup(0.3, 0.5), cup(-0.1, 0.5, seed=1))
     assert find_cup(points, hsv, LOW, HIGH) is None
+
+
+def test_configured_colors_do_not_overlap():
+    from pathlib import Path
+
+    yaml = pytest.importorskip('yaml')
+
+    from planning.color_geometry import color_mask
+    cfg = yaml.safe_load((Path(__file__).parents[1] / 'config' / 'colors.yaml').read_text())
+    h, s, v = np.meshgrid(np.arange(180), np.arange(0, 256, 5), np.arange(0, 256, 15))
+    hsv = np.column_stack((h.ravel(), s.ravel(), v.ravel()))
+    hits = sum(color_mask(hsv, **cfg['colors'][c]).astype(int) for c in cfg['buttons'].values())
+    assert len(cfg['buttons']) == 8 and hits.max() == 1
+
+
+def test_red_wraps_around():
+    from planning.color_geometry import color_mask
+    hsv = np.array([[2, 200, 200], [176, 200, 200], [90, 200, 200]])
+    assert list(color_mask(hsv, [173, 130, 50], [6, 255, 255])) == [True, True, False]
