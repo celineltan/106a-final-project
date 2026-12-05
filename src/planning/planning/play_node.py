@@ -50,7 +50,7 @@ class PlayNode(PressNode):
         super().__init__('play', commands=False)
         self.declare_parameter('beat', 8.0)
         self.declare_parameter('travel_clearance', 0.10)  # fingertip above tallest cup
-        self.declare_parameter('required_buttons', list(range(1, 9)))
+        self.declare_parameter('require_all', False)  # refuse unless every cup is seen
         self.create_subscription(String, '/sequence', self.on_sequence, 10)
 
     def on_sequence(self, msg):
@@ -114,10 +114,16 @@ class PlayNode(PressNode):
         return to_trajectory(merge(segments, starts), names)
 
     def run_job(self, motion, data):
-        missing = [n for n in self.param('required_buttons') if n not in self.buttons]
-        if self.joints is None or missing:
-            self.get_logger().warn(f'Not ready: no joint state, or buttons {missing} not detected')
+        if self.joints is None or not self.buttons:
+            self.get_logger().warn('Not ready: no joint state, or no cups detected at all')
             return
+        missing = [n for n in range(1, self.param('num_buttons') + 1) if n not in self.buttons]
+        if missing:
+            if self.param('require_all'):
+                self.get_logger().warn(f'Not ready: buttons {missing} not detected')
+                return
+            self.get_logger().warn(f'Buttons {missing} not detected: travel height assumes '
+                                   'those cups are no taller than the detected ones')
         steps = parse_sequence(json.loads(data), self.buttons)
         trajectory = self.build(motion, steps)
         end = trajectory.points[-1].time_from_start

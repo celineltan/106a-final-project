@@ -26,6 +26,7 @@ setup(
             'play = planning.play_node:main',
             'localizer = planning.button_localizer:main',
             'color_detector = planning.color_detector:main',
+            'calibrate_colors = planning.calibrate_colors:main',
             'tf = planning.static_tf_transform:main',
             'planning_scene_obstacles = planning.planning_scene_obstacles:main',
         ],

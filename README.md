@@ -80,15 +80,22 @@ Buttons 1-5 are that many fingers. 6 = thumb + pinky, 7 = index + pinky,
 8 = thumb + index + pinky.
 
 ### Press defaults
-`press` **moves the arm by default**, presses 4 mm deep and closes the gripper
+`press` **moves the arm by default**, presses 7 mm deep and closes the gripper
 before its first motion. `play` moves the arm too, with the same depth and gripper
 behaviour.
 
 - **Open the gripper before every start.** `/toggle_gripper` only toggles, so a
   closed gripper would open. Otherwise add `-p close_gripper:=false`.
 - Plan without moving (`press` only): `-p dry_run:=true`
-- Fine tuning: `-p depth:=0.003` (max 0.01), `-p x_offset:=0.001`, and
+- Fine tuning: `-p depth:=0.003` (max 0.02), `-p x_offset:=0.001`, and
   `y_offset` / `z_offset` (base_link, meters)
+
+### Calibrating colors (do this if cups are not found)
+    ros2 run planning calibrate_colors     # with bringup running
+Press 1-8, click that cup's top, check the green highlight covers only it,
+repeat, then `s` to save. `colcon build`, source, restart bringup.
+
+`play` only needs the cups used in the sequence (`-p require_all:=true` for all).
 
 - Put the cups **upside down** so the press lands on a flat top.
 - Tune the HSV ranges and the `workspace` box under lab lighting.
@@ -115,7 +122,7 @@ With bringup running, run `play` **instead of** `press`:
 
 It plans the whole sequence first and sends one trajectory. Presses land
 `beat` seconds apart per step (default 8; `-p beat:=10.0`), split evenly by
-repeats. It refuses if cups 1-8 are not all detected or the beat is too short.
+repeats. It refuses if a cup in the sequence is not detected or the beat is too short.
 Before sending a sequence, do the checklist above. The first approach and the
 return use RRT, which does not know about the cups, so check them in RViz.
 A pendant speed slider below 100% stretches the beat.

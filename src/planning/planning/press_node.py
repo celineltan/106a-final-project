@@ -33,7 +33,7 @@ class PressNode(Node):
         self.declare_parameter('num_buttons', 8)
         self.declare_parameter('tool_length', 0.17)  # tool0 to fingertip, MEASURE
         self.declare_parameter('hover', 0.05)
-        self.declare_parameter('depth', 0.004)
+        self.declare_parameter('depth', 0.007)
         # fine correction added to every detected button, base_link meters
         self.declare_parameter('x_offset', 0.0)
         self.declare_parameter('y_offset', 0.0)

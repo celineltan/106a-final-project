@@ -47,3 +47,17 @@ def test_red_wraps_around():
     from planning.color_geometry import color_mask
     hsv = np.array([[2, 200, 200], [176, 200, 200], [90, 200, 200]])
     assert list(color_mask(hsv, [173, 130, 50], [6, 255, 255])) == [True, True, False]
+
+
+def test_calibrated_range_covers_samples_including_red_wrap():
+    from planning.color_geometry import color_mask, overlapping, range_from_samples
+    rng = np.random.default_rng(0)
+    for hue in (1, 60, 178):
+        hsv = np.column_stack(((hue + rng.integers(-3, 4, 200)) % 180,
+                               rng.integers(150, 200, 200), rng.integers(120, 200, 200)))
+        r = range_from_samples(hsv)
+        assert color_mask(hsv, **r).all()
+        assert not color_mask(np.array([[(hue + 40) % 180, 170, 160]]), **r).any()
+        assert overlapping(r, r)
+    assert not overlapping({'low': [10, 50, 50], 'high': [20, 255, 255]},
+                           {'low': [170, 50, 50], 'high': [5, 255, 255]})

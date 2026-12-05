@@ -22,7 +22,7 @@ def button_in_base(marker_pos, marker_quat, offset):
     return np.asarray(marker_pos, float) + quat_to_matrix(marker_quat) @ np.asarray(offset, float)
 
 
-def press_heights(button_z, tool_length, hover, depth, max_depth=0.01):
+def press_heights(button_z, tool_length, hover, depth, max_depth=0.02):
     """tool0 z for (hovering, pressed). Assumes a flat board and tool pointing down.
 
     hover: fingertip height above the button. depth: travel below the button top.

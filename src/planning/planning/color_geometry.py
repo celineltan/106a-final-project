@@ -36,3 +36,29 @@ def find_cup(points, hsv, low, high, min_points=200, max_radius=0.08,
     low_xy, high_xy = np.percentile(top[:, :2], [2, 98], axis=0)
     x, y = (low_xy + high_xy) / 2
     return np.array([x, y, z_top])
+
+
+def range_from_samples(hsv, hue_margin=5, sv_margin=35):
+    """{'low', 'high'} around sampled pixels (N, 3). Handles hues that wrap."""
+    hsv = np.asarray(hsv, int)
+    # shift hues so the circular mean sits at 90, away from the 0/179 seam
+    angle = hsv[:, 0] * (2 * np.pi / 180)
+    mean = np.arctan2(np.sin(angle).mean(), np.cos(angle).mean()) * 180 / (2 * np.pi)
+    shifted = (hsv[:, 0] - mean + 90) % 180
+    low_h, high_h = np.percentile(shifted, [2, 98])
+    low_h = int(round(low_h - hue_margin + mean - 90)) % 180
+    high_h = int(round(high_h + hue_margin + mean - 90)) % 180
+    low_sv = np.clip(np.percentile(hsv[:, 1:], 2, axis=0) - sv_margin, 30, 255)
+    high_s = int(np.clip(np.percentile(hsv[:, 1], 98) + sv_margin, 0, 255))
+    # brightness is left open upward: lighting and glare change it most
+    return {'low': [low_h, int(low_sv[0]), int(low_sv[1])], 'high': [high_h, high_s, 255]}
+
+
+def overlapping(a, b):
+    """True if two {'low', 'high'} ranges share any HSV value."""
+    def hues(r):
+        low, high = r['low'][0], r['high'][0]
+        return set(range(low, high + 1)) if low <= high else \
+            set(range(low, 180)) | set(range(0, high + 1))
+    return bool(hues(a) & hues(b)) and all(
+        a['low'][i] <= b['high'][i] and b['low'][i] <= a['high'][i] for i in (1, 2))
