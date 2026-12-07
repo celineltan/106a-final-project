@@ -62,7 +62,8 @@ class PlayNode(PressNode):
         clearance = self.param('travel_clearance')
         if clearance < hover:
             raise ValueError('travel_clearance must be at least hover')
-        travel_z = max(self.target(n).z for n in self.buttons) + clearance + tool
+        positions = {n: self.target(n) for n in self.buttons}
+        travel_z = max(p.z for p in positions.values()) + clearance + tool
         fast, slow = self.param('travel_speed'), self.param('press_speed')
 
         segments, targets = [], []
@@ -88,7 +89,7 @@ class PlayNode(PressNode):
         presses = iter(schedule(steps, self.param('beat')))
         at = None
         for button, repeats in steps:
-            p = self.target(button)
+            p = positions[button]
             hover_z, down_z = press_heights(p.z, tool, hover, depth)
             if button != at:
                 if at is None:
@@ -96,7 +97,7 @@ class PlayNode(PressNode):
                     add(goal and motion.plan_joints(state, goal, fast),
                         'approach', straight=False)
                 else:
-                    q = self.target(at)
+                    q = positions[at]
                     line(q.x, q.y, travel_z, fast, f'lift from {at}')
                     line(p.x, p.y, travel_z, fast, f'move to {button}')
                 line(p.x, p.y, hover_z, fast, f'lower to {button}')
@@ -105,7 +106,7 @@ class PlayNode(PressNode):
                 t, _button = next(presses)
                 line(p.x, p.y, down_z, slow, f'press {button}', target=t)
                 line(p.x, p.y, hover_z, slow, f'release {button}')
-        p = self.target(at)
+        p = positions[at]
         line(p.x, p.y, travel_z, fast, f'lift from {at}')
         home = JointState(name=list(self.home.name), position=list(self.home.position))
         add(motion.plan_joints(state, home, fast), 'return', straight=False)
