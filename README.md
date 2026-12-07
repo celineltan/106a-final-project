@@ -31,8 +31,8 @@ separate terminals:
 
     ros2 launch planning bringup.launch.py
     ros2 run planning press --ros-args -p dry_run:=true   # plans only
-    ros2 run usb_cam usb_cam_node_exe       # webcam facing you (skip if using keyboard)
-    ros2 run perception gesture             # or: ros2 run perception keyboard
+    ros2 run usb_cam usb_cam_node_exe --ros-args -p video_device:="/dev/video6"      # webcam facing you (skip if using keyboard)
+    ros2 run perception sequence           # or: ros2 run perception keyboard
 
 `gesture` reads `/image_raw`; change it with `-p image_topic:=...`. To skip
 `usb_cam` and open the webcam directly:
@@ -119,6 +119,8 @@ With bringup running, run `play` **instead of** `press`:
 
     ros2 run planning play                    # executes after planning and timing checks
     ros2 run perception sequence
+    ros2 run planning play --ros-args -p 'required_buttons:=[5,4,1,2]'
+
 
 It plans the whole sequence first and sends one trajectory. Presses land
 `beat` seconds apart per step (default 8; `-p beat:=10.0`), split evenly by

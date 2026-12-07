@@ -1,28 +1,30 @@
-# Button number -> cup color.
-buttons:
-  1: blue
-  2: green
-  3: light_pink
-  4: orange
-  5: dark_pink
-  6: red
-  7: yellow
-  8: purple
-
-# STARTING GUESSES, tune every one under lab lighting (lab5 hsv_tuner).
-# [hue 0-179, saturation, value], OpenCV scale. low hue > high hue wraps past 179.
-# Ranges must not overlap. The two pinks differ mainly in saturation.
+buttons: {1: blue, 2: green, 3: light_pink, 4: orange, 5: dark_pink, 6: red, 7: yellow,
+  8: purple}
 colors:
-  blue:       {low: [95, 80, 50],    high: [119, 255, 255]}
-  green:      {low: [40, 80, 50],    high: [85, 255, 255]}
-  light_pink: {low: [145, 40, 120],  high: [6, 129, 255]}
-  orange:     {low: [7, 130, 100],   high: [22, 255, 255]}
-  dark_pink:  {low: [145, 130, 60],  high: [172, 255, 255]}
-  red:        {low: [173, 130, 50],  high: [6, 255, 255]}
-  yellow:     {low: [23, 90, 100],   high: [35, 255, 255]}
-  purple:     {low: [120, 50, 40],   high: [144, 255, 255]}
-
-# Only look inside this box in base_link (meters). Tighten it around the cups.
+  blue:
+    low: [97, 220, 134]
+    high: [109, 255, 255]
+  green:
+    low: [69, 73, 114]
+    high: [82, 163, 255]
+  light_pink:
+    low: [148, 44, 145]
+    high: [161, 121, 255]
+  orange:
+    low: [176, 147, 210]
+    high: [8, 239, 255]
+  dark_pink:
+    low: [149, 140, 110]
+    high: [160, 218, 255]
+  red:
+    low: [168, 142, 138]
+    high: [2, 238, 255]
+  yellow:
+    low: [9, 171, 185]
+    high: [19, 250, 255]
+  purple:
+    low: [110, 78, 141]
+    high: [122, 153, 255]
 workspace:
   x: [-0.8, 0.8]
   y: [0.2, 0.79]
