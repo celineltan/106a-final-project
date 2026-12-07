@@ -36,8 +36,10 @@ def place(durations, targets, margin=1.0):
     time at which segment i must END, i.e. the moment of contact. All targets are
     shifted by one offset so the approach before the first contact fits.
     """
-    first = next(i for i, t in enumerate(targets) if t is not None)
-    offset = sum(durations[:first + 1]) + margin - targets[first]
+    first = next((i for i, t in enumerate(targets) if t is not None), None)
+    offset = 0.0
+    if first is not None:
+        offset = sum(durations[:first + 1]) + margin - targets[first]
     starts, cursor = [], 0.0
     for i, (duration, target) in enumerate(zip(durations, targets)):
         start = cursor

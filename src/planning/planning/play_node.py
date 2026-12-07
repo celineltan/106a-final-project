@@ -1,7 +1,7 @@
 """/sequence -> plan every motion -> one timed trajectory.
 
 Start pose -> (RRT) above first cup -> taps; between cups: up, across, down in
-straight lines -> (RRT) back to start. Each press bottoms out on its beat.
+straight lines -> (RRT) back to start. An optional beat times each press.
 Playback executes after planning succeeds. Do not run `press` at the same time.
 """
 import json
@@ -47,7 +47,7 @@ def to_trajectory(points, names):
 class PlayNode(PressNode):
     def __init__(self):
         super().__init__('play', commands=False)
-        self.declare_parameter('beat', 12.0)
+        self.declare_parameter('beat', 0.0)  # zero plays as soon as motion allows
         self.declare_parameter('travel_clearance', 0.10)  # fingertip above tallest cup
         self.declare_parameter('require_all', False)  # refuse unless every cup is seen
         self.create_subscription(String, '/sequence', self.on_sequence, 10)
@@ -95,7 +95,8 @@ class PlayNode(PressNode):
             add(motion.plan_line(state, make_pose(x, y, z), speed), label, target)
 
         names = []
-        presses = iter(schedule(steps, self.param('beat')))
+        beat = self.param('beat')
+        presses = iter(schedule(steps, beat)) if beat != 0.0 else None
         at = None
         for i, (button, repeats) in enumerate(steps):
             p = positions[button]
@@ -110,8 +111,8 @@ class PlayNode(PressNode):
                 at = button
             next_button = steps[i + 1][0] if i + 1 < len(steps) else None
             for repeat in range(repeats):
-                t, _button = next(presses)
-                line(p.x, p.y, down_z, slow, f'press {button}', target=t)
+                target = next(presses)[0] if presses is not None else None
+                line(p.x, p.y, down_z, slow, f'press {button}', target=target)
                 leaving = repeat == repeats - 1 and next_button != button
                 release_z = travel_z if leaving else hover_z
                 line(p.x, p.y, release_z, slow, f'release {button}')
