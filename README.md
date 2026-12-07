@@ -90,6 +90,19 @@ behaviour.
 - Fine tuning: `-p depth:=0.003` (max 0.02), `-p x_offset:=0.001`, and
   `y_offset` / `z_offset` (base_link, meters)
 
+### ArUco tags instead of colors
+If the camera tints the image so colors cannot be told apart, put one tag on top of
+each cup (tag id = button number) and launch with `detector:=aruco`.
+
+    python tools/make_tags.py                  # writes tags/tag_1.png .. tag_8.png
+    ros2 launch planning bringup.launch.py detector:=aruco
+
+Print at 100% scale, measure the black square with a ruler, and pass it:
+`ros2 launch planning bringup.launch.py detector:=aruco tag_size:=0.05` (meters;
+default 0.04). A wrong size puts every cup at the wrong distance.
+`calibrate_colors` also outlines every tag it sees, to check they are readable.
+Tags need the camera link in `tf` (both optical frames are linked to the wrist).
+
 ### Calibrating colors (do this if cups are not found)
     ros2 run planning calibrate_colors     # with bringup running
 Press 1-8, click that cup's top, check the green highlight covers only it,
