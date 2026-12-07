@@ -5,17 +5,23 @@ Start with the gripper open. It closes before motion and reopens after success.
 Commands that arrive while a press is running are dropped.
 """
 import copy
+import math
 import time
+from collections import deque
+from statistics import median
 
 import rclpy
-from geometry_msgs.msg import Point, PointStamped
+from geometry_msgs.msg import Point, PointStamped, WrenchStamped
 from rclpy.node import Node
+from rclpy.qos import QoSProfile, ReliabilityPolicy
 from sensor_msgs.msg import JointState
 from std_msgs.msg import Int32
 from std_srvs.srv import Trigger
 
 from planning.motion import Motion, make_pose
 from planning.press_geometry import button_topic, press_heights
+
+FORCE_FRESHNESS = 0.15  # seconds
 
 
 def end_state(trajectory):
@@ -50,6 +56,13 @@ class PressNode(Node):
         self.gripper = self.create_client(Trigger, '/toggle_gripper')
         self.create_subscription(JointState, '/joint_states', self.on_joints, 1)
         if commands:
+            self.declare_parameter('force_threshold', 0.0)  # newtons; zero disables
+            self.declare_parameter('force_extra_depth', 0.005)
+            self.declare_parameter('force_topic', '/force_torque_sensor_broadcaster/ft_data')
+            self.force_samples = deque(maxlen=256)
+            self.create_subscription(
+                WrenchStamped, self.param('force_topic'), self.on_force,
+                QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT))
             self.create_subscription(Int32, '/button_command', self.on_command, 10)
         for n in range(1, self.param('num_buttons') + 1):
             self.create_subscription(
@@ -66,6 +79,26 @@ class PressNode(Node):
 
     def on_command(self, msg):
         self.accept(msg.data)
+
+    def on_force(self, msg):
+        f = msg.wrench.force
+        self.force_samples.append((time.monotonic(), msg.header.frame_id, (f.x, f.y, f.z)))
+
+    def force_baseline(self):
+        """Collect stationary samples, using the median to reject isolated spikes."""
+        self.force_samples.clear()
+        deadline = time.monotonic() + 0.25
+        while time.monotonic() < deadline and rclpy.ok():
+            rclpy.spin_once(self, timeout_sec=0.01)
+        if len(self.force_samples) < 5:
+            return None
+        stamp, frame, _ = self.force_samples[-1]
+        if not frame or time.monotonic() - stamp > FORCE_FRESHNESS:
+            return None
+        if any(name != frame or not all(map(math.isfinite, force))
+               for _, name, force in self.force_samples):
+            return None
+        return frame, tuple(median(axis) for axis in zip(*(f for _, _, f in self.force_samples)))
 
     def accept(self, job):
         if self.busy or self.pending is not None:
@@ -121,6 +154,12 @@ class PressNode(Node):
             return
         p = self.target(n)
         hover_z, down_z = self.button_heights(n, p)
+        threshold = self.param('force_threshold')
+        if not math.isfinite(threshold) or threshold < 0.0:
+            raise ValueError('force_threshold must be finite and nonnegative')
+        if threshold > 0.0:
+            self.press_with_force(motion, n, p, hover_z, threshold)
+            return
         hover, down = make_pose(p.x, p.y, hover_z), make_pose(p.x, p.y, down_z)
         travel, speed = self.param('travel_speed'), self.param('press_speed')
 
@@ -146,6 +185,67 @@ class PressNode(Node):
                 return
         self.toggle_gripper('open')
         self.get_logger().info(f'Pressed button {n}')
+
+    def press_with_force(self, motion, n, p, hover_z, threshold):
+        extra = self.param('force_extra_depth')
+        if not 0.0 <= extra <= 0.02:
+            raise ValueError('force_extra_depth must be in [0, 0.02] m')
+        tool = self.param('tool_length')
+        limit_z = p.z + tool - min(self.param('depth') + extra, 0.02)
+        hover = make_pose(p.x, p.y, hover_z)
+        travel = self.param('travel_speed')
+        speed = min(self.param('press_speed'), 0.08)
+        goal = motion.solve_ik(self.joints, hover)
+        approach = goal and motion.plan_joints(self.joints, goal, travel)
+        down = approach and motion.plan_line(
+            end_state(approach), make_pose(p.x, p.y, limit_z), speed)
+        if not down:
+            raise ValueError(f'Could not plan bounded force press for button {n}')
+        if self.param('dry_run'):
+            self.get_logger().info(f'[dry run] Force press planned to z={limit_z:.4f} m')
+            return
+        if self.force_baseline() is None:
+            raise ValueError(f'No fresh force samples on {self.param("force_topic")}')
+        self.toggle_gripper('close')
+        self.failed = True  # resume accepting jobs only after returning home and reopening
+        if not motion.execute(approach):
+            raise ValueError('Force press approach failed')
+        baseline = self.force_baseline()
+        if baseline is None:
+            raise ValueError('Invalid force baseline at hover')
+        frame, reference = baseline
+        contact = False
+
+        def monitor():
+            nonlocal contact
+            stamp, name, force = self.force_samples[-1]
+            if (time.monotonic() - stamp > FORCE_FRESHNESS or name != frame
+                    or not all(map(math.isfinite, force))):
+                return 'signal lost'
+            if math.dist(force, reference) >= threshold:
+                contact = True
+                return 'contact'
+            return None
+
+        if not motion.execute(down, monitor=monitor):
+            raise ValueError('Force descent failed or the force signal was lost')
+        # A contact stop can leave the tool anywhere along the descent.
+        previous = self.joints
+        deadline = time.monotonic() + 0.5
+        while self.joints is previous and time.monotonic() < deadline and rclpy.ok():
+            rclpy.spin_once(self, timeout_sec=0.02)
+        if self.joints is previous:
+            raise ValueError('No fresh joint state after force descent')
+        lift = motion.plan_line(self.joints, hover, speed)
+        back = lift and motion.plan_joints(end_state(lift), self.home, travel)
+        if not back or not motion.execute(lift) or not motion.execute(back):
+            raise ValueError('Could not return home after force descent')
+        self.toggle_gripper('open')
+        self.failed = False
+        if contact:
+            self.get_logger().info(f'Contact detected for button {n}')
+        else:
+            self.get_logger().warn(f'No contact detected before the depth limit for button {n}')
 
 
 def run(node_class, args=None):
