@@ -15,7 +15,6 @@ from trajectory_msgs.msg import JointTrajectory, JointTrajectoryPoint
 
 from perception.sequence import schedule
 from planning.motion import Motion, make_pose
-from planning.press_geometry import press_heights
 from planning.press_node import PressNode, end_state
 from planning.timeline import max_joint_step, merge, parse_sequence, place
 
@@ -58,7 +57,7 @@ class PlayNode(PressNode):
 
     def build(self, motion, steps):
         """Plan everything. Returns a JointTrajectory, or raises ValueError."""
-        tool, hover, depth = (self.param(n) for n in ('tool_length', 'hover', 'depth'))
+        tool, hover = (self.param(n) for n in ('tool_length', 'hover'))
         clearance = self.param('travel_clearance')
         if clearance < hover:
             raise ValueError('travel_clearance must be at least hover')
@@ -90,7 +89,7 @@ class PlayNode(PressNode):
         at = None
         for button, repeats in steps:
             p = positions[button]
-            hover_z, down_z = press_heights(p.z, tool, hover, depth)
+            hover_z, down_z = self.button_heights(button, p)
             if button != at:
                 if at is None:
                     goal = motion.solve_ik(state, make_pose(p.x, p.y, travel_z))
@@ -129,9 +128,13 @@ class PlayNode(PressNode):
         trajectory = self.build(motion, steps)
         end = trajectory.points[-1].time_from_start
         total = end.sec + end.nanosec * 1e-9
-        self.close_gripper()
+        if self.param('dry_run'):
+            self.get_logger().info(f'[dry run] sequence plans OK ({total:.2f} s)')
+            return
+        self.toggle_gripper('close')
         # generous timeout: a low pendant speed slider stretches execution
         if motion.execute(trajectory, timeout=total * 10 + 30):
+            self.toggle_gripper('open')
             self.get_logger().info('Sequence played')
         else:
             self.failed = True

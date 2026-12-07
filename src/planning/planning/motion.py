@@ -85,9 +85,15 @@ class Motion:
         req.max_step = 0.002
         req.avoid_collisions = True
         res = self._wait(self.cartesian.call_async(req))
-        if res is None or res.fraction < 0.99:
+        if res is None:
             return None
-        return slow_down(res.solution.joint_trajectory, speed)
+        traj = res.solution.joint_trajectory
+        if res.error_code.val != res.error_code.SUCCESS or res.fraction < 1.0 or not traj.points:
+            self.node.get_logger().warn(
+                f'Cartesian target z={pose.position.z:.4f} m: '
+                f'planned {res.fraction:.1%}, MoveIt error code {res.error_code.val}')
+            return None
+        return slow_down(traj, speed)
 
     def execute(self, trajectory, timeout=60.0):
         if not self.exec.wait_for_server(timeout_sec=5.0):
