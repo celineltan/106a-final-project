@@ -15,7 +15,6 @@ from trajectory_msgs.msg import JointTrajectory, JointTrajectoryPoint
 
 from perception.sequence import schedule
 from planning.motion import Motion, make_pose
-from planning.press_geometry import press_heights
 from planning.press_node import PressNode, end_state
 from planning.timeline import max_joint_step, merge, parse_sequence, place
 
@@ -58,11 +57,12 @@ class PlayNode(PressNode):
 
     def build(self, motion, steps):
         """Plan everything. Returns a JointTrajectory, or raises ValueError."""
-        tool, hover, depth = (self.param(n) for n in ('tool_length', 'hover', 'depth'))
+        tool, hover = (self.param(n) for n in ('tool_length', 'hover'))
         clearance = self.param('travel_clearance')
         if clearance < hover:
             raise ValueError('travel_clearance must be at least hover')
-        travel_z = max(self.target(n).z for n in self.buttons) + clearance + tool
+        positions = {n: self.target(n) for n in self.buttons}
+        travel_z = max(p.z for p in positions.values()) + clearance + tool
         fast, slow = self.param('travel_speed'), self.param('press_speed')
 
         segments, targets = [], []
@@ -88,15 +88,15 @@ class PlayNode(PressNode):
         presses = iter(schedule(steps, self.param('beat')))
         at = None
         for button, repeats in steps:
-            p = self.target(button)
-            hover_z, down_z = press_heights(p.z, tool, hover, depth)
+            p = positions[button]
+            hover_z, down_z = self.button_heights(button, p)
             if button != at:
                 if at is None:
                     goal = motion.solve_ik(state, make_pose(p.x, p.y, travel_z))
                     add(goal and motion.plan_joints(state, goal, fast),
                         'approach', straight=False)
                 else:
-                    q = self.target(at)
+                    q = positions[at]
                     line(q.x, q.y, travel_z, fast, f'lift from {at}')
                     line(p.x, p.y, travel_z, fast, f'move to {button}')
                 line(p.x, p.y, hover_z, fast, f'lower to {button}')
@@ -105,7 +105,7 @@ class PlayNode(PressNode):
                 t, _button = next(presses)
                 line(p.x, p.y, down_z, slow, f'press {button}', target=t)
                 line(p.x, p.y, hover_z, slow, f'release {button}')
-        p = self.target(at)
+        p = positions[at]
         line(p.x, p.y, travel_z, fast, f'lift from {at}')
         home = JointState(name=list(self.home.name), position=list(self.home.position))
         add(motion.plan_joints(state, home, fast), 'return', straight=False)
@@ -128,9 +128,13 @@ class PlayNode(PressNode):
         trajectory = self.build(motion, steps)
         end = trajectory.points[-1].time_from_start
         total = end.sec + end.nanosec * 1e-9
-        self.close_gripper()
+        if self.param('dry_run'):
+            self.get_logger().info(f'[dry run] sequence plans OK ({total:.2f} s)')
+            return
+        self.toggle_gripper('close')
         # generous timeout: a low pendant speed slider stretches execution
         if motion.execute(trajectory, timeout=total * 10 + 30):
+            self.toggle_gripper('open')
             self.get_logger().info('Sequence played')
         else:
             self.failed = True

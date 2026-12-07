@@ -1,9 +1,10 @@
 """RealSense colored point cloud -> /button_pose/button_<n> for each colored cup.
 
-Like button_localizer, each position is latched from the viewing pose after
-enough consistent samples. Restart to look again.
+Each position is refreshed from a rolling window of consistent detections.
 """
 import os
+from collections import deque
+from time import monotonic
 
 import cv2
 import numpy as np
@@ -26,6 +27,8 @@ def cloud_to_arrays(msg):
     pts = pc2.read_points(msg, field_names=('x', 'y', 'z', 'rgb'), skip_nans=False)
     xyz = np.column_stack((pts['x'], pts['y'], pts['z'])).astype(float)
     valid = np.isfinite(xyz).all(axis=1)
+    if not valid.any():
+        return xyz[valid], np.empty((0, 3), dtype=np.uint8)
     packed = np.ascontiguousarray(pts['rgb'][valid], dtype=np.float32).view(np.uint32)
     rgb = np.stack([(packed >> 16) & 255, (packed >> 8) & 255, packed & 255], axis=1)
     hsv = cv2.cvtColor(rgb.astype(np.uint8).reshape(-1, 1, 3), cv2.COLOR_RGB2HSV)
@@ -41,8 +44,10 @@ class ColorDetector(Node):
         with open(self.get_parameter('colors_config').value, encoding='utf-8') as f:
             self.cfg = yaml.safe_load(f)
         self.buttons = {int(k): v for k, v in self.cfg['buttons'].items()}
-        self.samples = {n: [] for n in self.buttons}
-        self.latched = {}
+        sample_count = max(1, self.get_parameter('samples').value)
+        self.samples = {n: deque(maxlen=sample_count) for n in self.buttons}
+        self.positions = {}
+        self.pending_cloud = None
         self.pubs = {n: self.create_publisher(PointStamped, button_topic(n), 10)
                      for n in self.buttons}
         self.tf_buffer = Buffer()
@@ -52,21 +57,32 @@ class ColorDetector(Node):
         self.create_timer(0.1, self.publish)
 
     def publish(self):
-        for n, p in self.latched.items():
+        self.process_pending_cloud()
+        for n, (p, stamp) in self.positions.items():
             msg = PointStamped()
             msg.header.frame_id = 'base_link'
-            msg.header.stamp = self.get_clock().now().to_msg()
+            msg.header.stamp = stamp
             msg.point.x, msg.point.y, msg.point.z = (float(v) for v in p)
             self.pubs[n].publish(msg)
 
     def on_cloud(self, msg):
-        if len(self.latched) == len(self.buttons):
+        if self.pending_cloud is None:
+            self.pending_cloud = (msg, monotonic())
+
+    def process_pending_cloud(self):
+        if self.pending_cloud is None:
             return
+        msg, received = self.pending_cloud
         try:
-            tf = self.tf_buffer.lookup_transform('base_link', msg.header.frame_id, Time())
+            tf = self.tf_buffer.lookup_transform(
+                'base_link', msg.header.frame_id, Time.from_msg(msg.header.stamp))
         except TransformException as exc:
-            self.get_logger().warn(str(exc), throttle_duration_sec=2.0)
+            # Let the executor receive wrist transforms before retrying this frame.
+            if monotonic() - received >= 0.25:
+                self.pending_cloud = None
+                self.get_logger().warn(str(exc), throttle_duration_sec=2.0)
             return
+        self.pending_cloud = None
         t, q = tf.transform.translation, tf.transform.rotation
         xyz, hsv = cloud_to_arrays(msg)
         points = xyz @ quat_to_matrix((q.x, q.y, q.z, q.w)).T + (t.x, t.y, t.z)
@@ -78,23 +94,22 @@ class ColorDetector(Node):
         points, hsv = points[inside], hsv[inside]
 
         for n, color in self.buttons.items():
-            if n in self.latched:
-                continue
             rng = self.cfg['colors'][color]
             found = find_cup(points, hsv, rng['low'], rng['high'])
+            samples = self.samples[n]
             if found is None:
+                samples.clear()
                 self.get_logger().info(f'Looking for the {color} cup', throttle_duration_sec=3.0)
                 continue
-            self.samples[n].append(found)
-            if len(self.samples[n]) < self.get_parameter('samples').value:
+            samples.append(found)
+            if len(samples) < samples.maxlen:
                 continue
-            position = median_position(self.samples[n], max_spread=0.01)
-            self.samples[n] = []
+            position = median_position(samples, max_spread=0.01)
             if position is None:
-                self.get_logger().warn(f'{color} cup position is jittery, resampling')
                 continue
-            self.latched[n] = position
-            self.get_logger().info(f'Button {n} ({color}): {position.round(3)}')
+            if n not in self.positions:
+                self.get_logger().info(f'Button {n} ({color}): {position.round(3)}')
+            self.positions[n] = (position, msg.header.stamp)
 
 
 def main(args=None):

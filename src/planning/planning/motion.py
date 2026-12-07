@@ -3,8 +3,10 @@
 All methods block, so call them from the main thread, never from a callback.
 """
 import copy
+import time
 
 import rclpy
+from action_msgs.msg import GoalStatus
 from control_msgs.action import FollowJointTrajectory
 from geometry_msgs.msg import Pose
 from moveit_msgs.msg import Constraints, JointConstraint
@@ -85,18 +87,42 @@ class Motion:
         req.max_step = 0.002
         req.avoid_collisions = True
         res = self._wait(self.cartesian.call_async(req))
-        if res is None or res.fraction < 0.99:
+        if res is None:
             return None
-        return slow_down(res.solution.joint_trajectory, speed)
+        traj = res.solution.joint_trajectory
+        if res.error_code.val != res.error_code.SUCCESS or res.fraction < 1.0 or not traj.points:
+            self.node.get_logger().warn(
+                f'Cartesian target z={pose.position.z:.4f} m: '
+                f'planned {res.fraction:.1%}, MoveIt error code {res.error_code.val}')
+            return None
+        return slow_down(traj, speed)
 
-    def execute(self, trajectory, timeout=60.0):
+    def execute(self, trajectory, timeout=60.0, monitor=None):
         if not self.exec.wait_for_server(timeout_sec=5.0):
+            return False
+        if monitor is not None and monitor() is not None:
             return False
         goal = FollowJointTrajectory.Goal(trajectory=trajectory)
         handle = self._wait(self.exec.send_goal_async(goal))
         if handle is None or not handle.accepted:
             return False
-        res = self._wait(handle.get_result_async(), timeout=timeout)
+        result = handle.get_result_async()
+        if monitor is not None:
+            deadline = time.monotonic() + timeout
+            while not result.done() and time.monotonic() < deadline:
+                stop = monitor()
+                if stop is not None:
+                    handle.cancel_goal_async()
+                    res = self._wait(result, timeout=5.0)
+                    return stop == 'contact' and res is not None and (
+                        res.status == GoalStatus.STATUS_CANCELED
+                        or res.status == GoalStatus.STATUS_SUCCEEDED)
+                rclpy.spin_once(self.node, timeout_sec=0.01)
+            res = result.result() if result.done() else None
+            if res is not None and monitor() == 'signal lost':
+                return False
+        else:
+            res = self._wait(result, timeout=timeout)
         if res is None:
             handle.cancel_goal_async()
             return False
