@@ -40,14 +40,14 @@ class PressNode(Node):
         self.declare_parameter('dry_run', False)
         self.declare_parameter('num_buttons', 8)
         self.declare_parameter('tool_length', 0.17)  # tool0 to fingertip, MEASURE
-        self.declare_parameter('hover', 0.025)
+        self.declare_parameter('hover', 0.012)
         self.declare_parameter('depth', 0.028)
         # fine correction added to every detected button, base_link meters
         self.declare_parameter('x_offset', 0.0)
         self.declare_parameter('y_offset', 0.0)
         self.declare_parameter('z_offset', 0.0)
         self.declare_parameter('close_gripper', True)
-        self.declare_parameter('travel_speed', 0.45)
+        self.declare_parameter('travel_speed', 0.85)
         self.declare_parameter('press_speed', 0.20)
         default_workspace = Path(get_package_share_directory('planning')) / 'config' / 'colors.yaml'
         self.declare_parameter('workspace_config', str(default_workspace))

@@ -48,7 +48,7 @@ class PlayNode(PressNode):
     def __init__(self):
         super().__init__('play', commands=False)
         self.declare_parameter('beat', 0.0)  # zero plays as soon as motion allows
-        self.declare_parameter('travel_clearance', 0.05)  # fingertip above tallest cup
+        self.declare_parameter('travel_clearance', 0.025)  # fingertip above tallest cup
         self.declare_parameter('require_all', False)  # refuse unless every cup is seen
         self.create_subscription(String, '/sequence', self.on_sequence, 10)
 
