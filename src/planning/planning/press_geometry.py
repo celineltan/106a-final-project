@@ -1,6 +1,8 @@
 """Button and press geometry. No ROS imports."""
 import numpy as np
 
+MAX_PRESS_DEPTH = 0.03  # meters below the corrected button surface
+
 
 def button_topic(n):
     """ROS 2 name parts may not start with a digit, so not /button_pose/1."""
@@ -22,7 +24,7 @@ def button_in_base(marker_pos, marker_quat, offset):
     return np.asarray(marker_pos, float) + quat_to_matrix(marker_quat) @ np.asarray(offset, float)
 
 
-def press_heights(button_z, tool_length, hover, depth, max_depth=0.02):
+def press_heights(button_z, tool_length, hover, depth, max_depth=MAX_PRESS_DEPTH):
     """tool0 z for (hovering, pressed). Assumes a flat board and tool pointing down.
 
     hover: fingertip height above the button. depth: travel below the button top.

@@ -19,7 +19,7 @@ from std_msgs.msg import Int32
 from std_srvs.srv import Trigger
 
 from planning.motion import Motion, make_pose
-from planning.press_geometry import button_topic, press_heights
+from planning.press_geometry import MAX_PRESS_DEPTH, button_topic, press_heights
 
 FORCE_FRESHNESS = 0.15  # seconds
 
@@ -188,10 +188,10 @@ class PressNode(Node):
 
     def press_with_force(self, motion, n, p, hover_z, threshold):
         extra = self.param('force_extra_depth')
-        if not 0.0 <= extra <= 0.02:
-            raise ValueError('force_extra_depth must be in [0, 0.02] m')
+        if not 0.0 <= extra <= MAX_PRESS_DEPTH:
+            raise ValueError(f'force_extra_depth must be in [0, {MAX_PRESS_DEPTH}] m')
         tool = self.param('tool_length')
-        limit_z = p.z + tool - min(self.param('depth') + extra, 0.02)
+        limit_z = p.z + tool - min(self.param('depth') + extra, MAX_PRESS_DEPTH)
         hover = make_pose(p.x, p.y, hover_z)
         travel = self.param('travel_speed')
         speed = min(self.param('press_speed'), 0.08)
