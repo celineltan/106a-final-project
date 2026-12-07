@@ -4,6 +4,8 @@ A point is (time, positions, velocities, accelerations); a segment is a list of
 points starting at time 0.
 """
 
+from math import isclose
+
 
 class TimingError(ValueError):
     pass
@@ -51,15 +53,25 @@ def place(durations, targets, margin=1.0):
 
 
 def merge(segments, starts):
-    """One strictly increasing list of points. Gaps between segments are holds."""
+    """Join rest-to-rest segments and hold position during gaps."""
     out = []
     for segment, start in zip(segments, starts):
         for i, (t, pos, vel, acc) in enumerate(segment):
             t += start
+            if i == 0 and out:
+                previous = out[-1][1]
+                if len(previous) != len(pos) or not all(
+                    isclose(a, b, rel_tol=0.0, abs_tol=1e-6) for a, b in zip(previous, pos)
+                ):
+                    raise ValueError('Playback trajectory has a position jump between segments')
+                pos = previous
             if out and t <= out[-1][0] + 1e-6:
                 if i == 0:
                     continue  # same instant as the previous segment's last point
                 raise ValueError('trajectory times are not increasing')
+            if i == 0 or i == len(segment) - 1:
+                vel = [0.0] * len(vel)
+                acc = [0.0] * len(acc)
             out.append((t, pos, vel, acc))
     return out
 

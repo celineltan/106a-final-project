@@ -70,6 +70,8 @@ class PlayNode(PressNode):
                 if n in required or self.param('require_all'):
                     raise
                 self.get_logger().warn(str(exc))
+        # Resolve all heights before planning calls can process new detections.
+        heights = {n: self.button_heights(n, positions[n]) for n in sorted(required)}
         travel_z = max(p.z for p in positions.values()) + clearance + tool
         fast, slow = self.param('travel_speed'), self.param('press_speed')
 
@@ -95,26 +97,24 @@ class PlayNode(PressNode):
         names = []
         presses = iter(schedule(steps, self.param('beat')))
         at = None
-        for button, repeats in steps:
+        for i, (button, repeats) in enumerate(steps):
             p = positions[button]
-            hover_z, down_z = self.button_heights(button, p)
+            hover_z, down_z = heights[button]
             if button != at:
                 if at is None:
                     goal = motion.solve_ik(state, make_pose(p.x, p.y, travel_z))
                     add(goal and motion.plan_joints(state, goal, fast),
                         'approach', straight=False)
                 else:
-                    q = positions[at]
-                    line(q.x, q.y, travel_z, fast, f'lift from {at}')
                     line(p.x, p.y, travel_z, fast, f'move to {button}')
-                line(p.x, p.y, hover_z, fast, f'lower to {button}')
                 at = button
-            for _ in range(repeats):
+            next_button = steps[i + 1][0] if i + 1 < len(steps) else None
+            for repeat in range(repeats):
                 t, _button = next(presses)
                 line(p.x, p.y, down_z, slow, f'press {button}', target=t)
-                line(p.x, p.y, hover_z, slow, f'release {button}')
-        p = positions[at]
-        line(p.x, p.y, travel_z, fast, f'lift from {at}')
+                leaving = repeat == repeats - 1 and next_button != button
+                release_z = travel_z if leaving else hover_z
+                line(p.x, p.y, release_z, slow, f'release {button}')
         home = JointState(name=list(self.home.name), position=list(self.home.position))
         add(motion.plan_joints(state, home, fast), 'return', straight=False)
 
@@ -133,6 +133,7 @@ class PlayNode(PressNode):
             self.get_logger().warn(f'Buttons {missing} not detected: travel height assumes '
                                    'those cups are no taller than the detected ones')
         steps = parse_sequence(json.loads(data), self.buttons)
+        self.get_logger().info(f'Planning playback from cached positions: {steps}')
         trajectory = self.build(motion, steps)
         end = trajectory.points[-1].time_from_start
         total = end.sec + end.nanosec * 1e-9
