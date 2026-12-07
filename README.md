@@ -128,6 +128,9 @@ repeat, then `s` to save. `colcon build`, source, restart bringup.
     ros2 run perception sequence              # publishes /sequence when recording stops
 
 ### Playing a sequence on the arm
+Between cups the arm lifts, crosses and lowers in one move with rounded corners
+(`-p blend:=0.015`, meters; `0.0` gives sharp corners). Lifting uses
+`travel_speed`; only the downward press uses `press_speed`.
 With bringup running, run `play` **instead of** `press`:
 
     ros2 run planning play                    # executes after planning and timing checks

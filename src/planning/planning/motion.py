@@ -78,12 +78,16 @@ class Motion:
 
     def plan_line(self, start, pose, speed):
         """Straight-line tool motion from `start` to `pose`."""
+        return self.plan_path(start, [pose], speed)
+
+    def plan_path(self, start, poses, speed):
+        """One continuous tool motion through `poses`, timed as a whole."""
         req = GetCartesianPath.Request()
         req.header.frame_id = 'base_link'
         req.group_name = 'ur_manipulator'
         req.link_name = 'tool0'
         req.start_state.joint_state = start
-        req.waypoints = [pose]
+        req.waypoints = list(poses)
         req.max_step = 0.002
         req.avoid_collisions = True
         res = self._wait(self.cartesian.call_async(req))
@@ -92,7 +96,7 @@ class Motion:
         traj = res.solution.joint_trajectory
         if res.error_code.val != res.error_code.SUCCESS or res.fraction < 1.0 or not traj.points:
             self.node.get_logger().warn(
-                f'Cartesian target z={pose.position.z:.4f} m: '
+                f'Cartesian target z={poses[-1].position.z:.4f} m: '
                 f'planned {res.fraction:.1%}, MoveIt error code {res.error_code.val}')
             return None
         return slow_down(traj, speed)

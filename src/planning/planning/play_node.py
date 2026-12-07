@@ -14,6 +14,7 @@ from std_msgs.msg import String
 from trajectory_msgs.msg import JointTrajectory, JointTrajectoryPoint
 
 from perception.sequence import schedule
+from planning.blend import round_corners
 from planning.motion import Motion, make_pose
 from planning.press_node import PressNode, end_state
 from planning.timeline import max_joint_step, merge, parse_sequence, place
@@ -49,6 +50,7 @@ class PlayNode(PressNode):
         super().__init__('play', commands=False)
         self.declare_parameter('beat', 0.0)  # zero plays as soon as motion allows
         self.declare_parameter('travel_clearance', 0.025)  # fingertip above tallest cup
+        self.declare_parameter('blend', 0.015)  # corner rounding radius, meters
         self.declare_parameter('require_all', False)  # refuse unless every cup is seen
         self.create_subscription(String, '/sequence', self.on_sequence, 10)
 
@@ -94,6 +96,13 @@ class PlayNode(PressNode):
         def line(x, y, z, speed, label, target=None):
             add(motion.plan_line(state, make_pose(x, y, z), speed), label, target)
 
+        blend = self.param('blend')
+
+        def sweep(corners, speed, label):
+            """One move through corners[1:], starting at corners[0], without stopping."""
+            poses = [make_pose(*point) for point in round_corners(corners, blend)]
+            add(motion.plan_path(state, poses, speed), label)
+
         names = []
         beat = self.param('beat')
         presses = iter(schedule(steps, beat)) if beat != 0.0 else None
@@ -101,21 +110,26 @@ class PlayNode(PressNode):
         for i, (button, repeats) in enumerate(steps):
             p = positions[button]
             hover_z, down_z = heights[button]
-            if button != at:
-                if at is None:
-                    goal = motion.solve_ik(state, make_pose(p.x, p.y, travel_z))
-                    add(goal and motion.plan_joints(state, goal, fast),
-                        'approach', straight=False)
-                else:
-                    line(p.x, p.y, travel_z, fast, f'move to {button}')
+            if at is None:
+                goal = motion.solve_ik(state, make_pose(p.x, p.y, travel_z))
+                add(goal and motion.plan_joints(state, goal, fast), 'approach', straight=False)
+                line(p.x, p.y, hover_z, fast, f'lower to {button}')
                 at = button
             next_button = steps[i + 1][0] if i + 1 < len(steps) else None
             for repeat in range(repeats):
                 target = next(presses)[0] if presses is not None else None
                 line(p.x, p.y, down_z, slow, f'press {button}', target=target)
-                leaving = repeat == repeats - 1 and next_button != button
-                release_z = travel_z if leaving else hover_z
-                line(p.x, p.y, release_z, slow, f'release {button}')
+                bottom = (p.x, p.y, down_z)
+                if repeat < repeats - 1 or next_button == button:
+                    line(p.x, p.y, hover_z, fast, f'release {button}')
+                elif next_button is None:
+                    line(p.x, p.y, travel_z, fast, f'release {button}')
+                else:  # lift, cross over and lower in one move
+                    q = positions[next_button]
+                    sweep([bottom, (p.x, p.y, travel_z), (q.x, q.y, travel_z),
+                           (q.x, q.y, heights[next_button][0])], fast,
+                          f'move {button} to {next_button}')
+                    at = next_button
         home = JointState(name=list(self.home.name), position=list(self.home.position))
         add(motion.plan_joints(state, home, fast), 'return', straight=False)
 
