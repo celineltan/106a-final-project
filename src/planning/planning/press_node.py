@@ -47,8 +47,8 @@ class PressNode(Node):
         self.declare_parameter('y_offset', 0.0)
         self.declare_parameter('z_offset', 0.0)
         self.declare_parameter('close_gripper', True)
-        self.declare_parameter('travel_speed', 0.90)
-        self.declare_parameter('press_speed', 0.30)
+        self.declare_parameter('travel_speed', 0.45)
+        self.declare_parameter('press_speed', 0.20)
         default_workspace = Path(get_package_share_directory('planning')) / 'config' / 'colors.yaml'
         self.declare_parameter('workspace_config', str(default_workspace))
         with Path(self.param('workspace_config')).open(encoding='utf-8') as config:
@@ -69,7 +69,7 @@ class PressNode(Node):
         self.gripper = self.create_client(Trigger, '/toggle_gripper')
         self.create_subscription(JointState, '/joint_states', self.on_joints, 1)
         if commands:
-            self.declare_parameter('force_threshold', 0.0)  # newtons; zero disables
+            self.declare_parameter('force_threshold', 1.5)  # newtons; zero disables
             self.declare_parameter('force_extra_depth', 0.005)
             self.declare_parameter('force_topic', '/force_torque_sensor_broadcaster/ft_data')
             self.force_samples = deque(maxlen=256)
