@@ -8,9 +8,12 @@ import copy
 import math
 import time
 from collections import deque
+from pathlib import Path
 from statistics import median
 
 import rclpy
+import yaml
+from ament_index_python.packages import get_package_share_directory
 from geometry_msgs.msg import Point, PointStamped, WrenchStamped
 from rclpy.node import Node
 from rclpy.qos import QoSProfile, ReliabilityPolicy
@@ -38,14 +41,24 @@ class PressNode(Node):
         self.declare_parameter('num_buttons', 8)
         self.declare_parameter('tool_length', 0.17)  # tool0 to fingertip, MEASURE
         self.declare_parameter('hover', 0.05)
-        self.declare_parameter('depth', 0.007)
+        self.declare_parameter('depth', 0.028)
         # fine correction added to every detected button, base_link meters
         self.declare_parameter('x_offset', 0.0)
         self.declare_parameter('y_offset', 0.0)
         self.declare_parameter('z_offset', 0.0)
         self.declare_parameter('close_gripper', True)
         self.declare_parameter('travel_speed', 0.90)
-        self.declare_parameter('press_speed', 0.40)
+        self.declare_parameter('press_speed', 0.30)
+        default_workspace = Path(get_package_share_directory('planning')) / 'config' / 'colors.yaml'
+        self.declare_parameter('workspace_config', str(default_workspace))
+        with Path(self.param('workspace_config')).open(encoding='utf-8') as config:
+            workspace = yaml.safe_load(config)['workspace']
+        self.workspace = {}
+        for axis in ('x', 'y', 'z'):
+            low, high = workspace[axis]
+            if not (math.isfinite(low) and math.isfinite(high) and low < high):
+                raise ValueError(f'Invalid table workspace bounds for {axis}')
+            self.workspace[axis] = (low, high)
 
         self.joints = None
         self.home = None
@@ -67,7 +80,7 @@ class PressNode(Node):
         for n in range(1, self.param('num_buttons') + 1):
             self.create_subscription(
                 PointStamped, button_topic(n),
-                lambda msg, n=n: self.buttons.__setitem__(n, msg.point), 1)
+                lambda msg, n=n: self.on_button(n, msg), 1)
 
     def param(self, name):
         return self.get_parameter(name).value
@@ -79,6 +92,15 @@ class PressNode(Node):
 
     def on_command(self, msg):
         self.accept(msg.data)
+
+    def on_button(self, n, msg):
+        if msg.header.frame_id != 'base_link':
+            self.buttons.pop(n, None)
+            self.get_logger().warn(
+                f'Ignoring button {n} in frame {msg.header.frame_id!r}; expected base_link',
+                throttle_duration_sec=3.0)
+            return
+        self.buttons[n] = msg.point
 
     def on_force(self, msg):
         f = msg.wrench.force
@@ -112,10 +134,17 @@ class PressNode(Node):
         self.press(motion, job)
 
     def target(self, n):
-        """Detected position of button n with the fine offsets applied."""
+        """Validate the corrected button position against the table workspace."""
         p = self.buttons[n]
-        return Point(x=p.x + self.param('x_offset'), y=p.y + self.param('y_offset'),
-                     z=p.z + self.param('z_offset'))
+        target = Point(x=p.x + self.param('x_offset'), y=p.y + self.param('y_offset'),
+                       z=p.z + self.param('z_offset'))
+        for axis, (low, high) in self.workspace.items():
+            value = getattr(target, axis)
+            if not low <= value <= high:
+                raise ValueError(
+                    f'Button {n} is outside the table workspace: '
+                    f'{axis}={value:.3f} m, expected [{low:.3f}, {high:.3f}] m in base_link')
+        return target
 
     def toggle_gripper(self, action):
         """Toggle once and wait for the fingers to move."""

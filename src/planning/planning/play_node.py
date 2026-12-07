@@ -61,7 +61,15 @@ class PlayNode(PressNode):
         clearance = self.param('travel_clearance')
         if clearance < hover:
             raise ValueError('travel_clearance must be at least hover')
-        positions = {n: self.target(n) for n in self.buttons}
+        required = {button for button, _ in steps}
+        positions = {}
+        for n in self.buttons:
+            try:
+                positions[n] = self.target(n)
+            except ValueError as exc:
+                if n in required or self.param('require_all'):
+                    raise
+                self.get_logger().warn(str(exc))
         travel_z = max(p.z for p in positions.values()) + clearance + tool
         fast, slow = self.param('travel_speed'), self.param('press_speed')
 
