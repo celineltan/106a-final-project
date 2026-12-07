@@ -16,6 +16,11 @@ from sensor_msgs.msg import Image
 
 from planning.color_geometry import overlapping, range_from_samples
 
+try:
+    from planning.tag_geometry import TagDetector
+except (ImportError, AttributeError):  # OpenCV without the aruco module
+    TagDetector = None
+
 WINDOW = 'calibrate_colors'
 PATCH = 7  # pixels on each side of the click
 
@@ -33,6 +38,7 @@ class Calibrator(Node):
         self.selected = min(self.buttons)
         self.done = set()
         self.image = None
+        self.tags = TagDetector() if TagDetector else None
         self.bridge = CvBridge()
         self.create_subscription(Image, self.get_parameter('image_topic').value,
                                  self.on_image, qos_profile_sensor_data)
@@ -70,6 +76,15 @@ class Calibrator(Node):
         spans = [(low[0], high[0])] if low[0] <= high[0] else [(low[0], 179), (0, high[0])]
         mask = sum(cv2.inRange(hsv, (a, low[1], low[2]), (b, high[1], high[2])) for a, b in spans)
         view[mask > 0] = (0, 255, 0)  # what the detector would count as this color
+        if self.tags:  # shows whether tags on the cups are readable, for aruco mode
+            found = self.tags.detect(cv2.cvtColor(self.image, cv2.COLOR_BGR2GRAY))
+            for tag_id, corners in found.items():
+                cv2.polylines(view, [corners.astype(int)], True, (0, 0, 255), 3)
+                x, y = corners.mean(axis=0).astype(int)
+                cv2.putText(view, f'tag {tag_id}', (x - 30, y), cv2.FONT_HERSHEY_SIMPLEX,
+                            1.0, (0, 0, 255), 3)
+            cv2.putText(view, f'tags seen: {sorted(found)}', (20, 90),
+                        cv2.FONT_HERSHEY_SIMPLEX, 1.0, (0, 0, 255), 2)
         cv2.imshow(WINDOW, view)
 
 

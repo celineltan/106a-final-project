@@ -20,3 +20,4 @@ venv/
 env/
 # downloaded models
 models/
+tags/
