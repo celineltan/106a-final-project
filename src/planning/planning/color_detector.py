@@ -4,6 +4,7 @@ Each position is refreshed from a rolling window of consistent detections.
 """
 import os
 from collections import deque
+from time import monotonic
 
 import cv2
 import numpy as np
@@ -26,6 +27,8 @@ def cloud_to_arrays(msg):
     pts = pc2.read_points(msg, field_names=('x', 'y', 'z', 'rgb'), skip_nans=False)
     xyz = np.column_stack((pts['x'], pts['y'], pts['z'])).astype(float)
     valid = np.isfinite(xyz).all(axis=1)
+    if not valid.any():
+        return xyz[valid], np.empty((0, 3), dtype=np.uint8)
     packed = np.ascontiguousarray(pts['rgb'][valid], dtype=np.float32).view(np.uint32)
     rgb = np.stack([(packed >> 16) & 255, (packed >> 8) & 255, packed & 255], axis=1)
     hsv = cv2.cvtColor(rgb.astype(np.uint8).reshape(-1, 1, 3), cv2.COLOR_RGB2HSV)
@@ -44,6 +47,7 @@ class ColorDetector(Node):
         sample_count = max(1, self.get_parameter('samples').value)
         self.samples = {n: deque(maxlen=sample_count) for n in self.buttons}
         self.positions = {}
+        self.pending_cloud = None
         self.pubs = {n: self.create_publisher(PointStamped, button_topic(n), 10)
                      for n in self.buttons}
         self.tf_buffer = Buffer()
@@ -53,6 +57,7 @@ class ColorDetector(Node):
         self.create_timer(0.1, self.publish)
 
     def publish(self):
+        self.process_pending_cloud()
         for n, (p, stamp) in self.positions.items():
             msg = PointStamped()
             msg.header.frame_id = 'base_link'
@@ -61,12 +66,23 @@ class ColorDetector(Node):
             self.pubs[n].publish(msg)
 
     def on_cloud(self, msg):
+        if self.pending_cloud is None:
+            self.pending_cloud = (msg, monotonic())
+
+    def process_pending_cloud(self):
+        if self.pending_cloud is None:
+            return
+        msg, received = self.pending_cloud
         try:
             tf = self.tf_buffer.lookup_transform(
                 'base_link', msg.header.frame_id, Time.from_msg(msg.header.stamp))
         except TransformException as exc:
-            self.get_logger().warn(str(exc), throttle_duration_sec=2.0)
+            # Let the executor receive wrist transforms before retrying this frame.
+            if monotonic() - received >= 0.25:
+                self.pending_cloud = None
+                self.get_logger().warn(str(exc), throttle_duration_sec=2.0)
             return
+        self.pending_cloud = None
         t, q = tf.transform.translation, tf.transform.rotation
         xyz, hsv = cloud_to_arrays(msg)
         points = xyz @ quat_to_matrix((q.x, q.y, q.z, q.w)).T + (t.x, t.y, t.z)

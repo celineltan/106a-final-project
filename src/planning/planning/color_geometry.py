@@ -32,6 +32,8 @@ def find_cup(points, hsv, low, high, min_points=200, max_radius=0.08,
     pts = pts[dist <= max_radius]
     z_top = np.percentile(pts[:, 2], 98)
     top = pts[np.abs(pts[:, 2] - z_top) <= top_slab]
+    if len(top) == 0:
+        return None
     # middle of the extent, so uneven point density does not pull the center
     low_xy, high_xy = np.percentile(top[:, :2], [2, 98], axis=0)
     x, y = (low_xy + high_xy) / 2
