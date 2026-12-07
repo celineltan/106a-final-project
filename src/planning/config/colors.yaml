@@ -1,5 +1,5 @@
-buttons: {1: blue, 2: green, 3: light_pink, 4: orange, 5: dark_pink, 6: red, 7: yellow,
-  8: purple}
+# 3 (light_pink) and 7 (yellow) are off: detection was not working for them.
+buttons: {1: blue, 2: green, 4: orange, 5: dark_pink, 6: red, 8: purple}
 colors:
   blue:
     low: [97, 220, 134]

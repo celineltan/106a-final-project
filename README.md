@@ -145,5 +145,16 @@ Before sending a sequence, do the checklist above. The first approach and the
 return use RRT, which does not know about the cups, so check them in RViz.
 A pendant speed slider below 100% stretches the beat.
 
+### Playing your own rhythm
+Send a score instead of a gesture sequence: each note is `[button, beats until
+the next note]`. The `beat` parameter is ignored for scores.
+
+    ros2 topic pub --once /sequence std_msgs/msg/String "{data: '{\"bpm\": 40, \"notes\": [[1,2],[1,2],[3,4]]}'}"
+
+Each press is timed to reach the bottom on its beat. If the tempo is too fast,
+`play` refuses and says which move limits it and the fastest tempo that fits.
+Leave `bpm` out to play at 90% of the fastest tempo. Try with `-p dry_run:=true`
+first. Up to 64 notes. Not yet tested on the arm.
+
 ## Tests
     PYTHONPATH=src/perception:src/planning python3 -m pytest src/perception/test src/planning/test/test_geometry.py

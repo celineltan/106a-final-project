@@ -2,6 +2,8 @@
 
 Start pose -> (RRT) above first cup -> taps; between cups: up, across, down in
 straight lines -> (RRT) back to start. An optional beat times each press.
+Or send a score, {"bpm": 80, "notes": [[button, beats], ...]}, to give each note
+its own length (see README).
 Playback executes after planning succeeds. Do not run `press` at the same time.
 """
 import json
@@ -17,7 +19,8 @@ from perception.sequence import schedule
 from planning.blend import round_corners
 from planning.motion import Motion, make_pose
 from planning.press_node import PressNode, end_state
-from planning.timeline import max_joint_step, merge, parse_sequence, place
+from planning.timeline import (max_joint_step, merge, parse_score, parse_sequence, place,
+                               score_times)
 
 MAX_STEP_RAD = 0.2  # a bigger jump in a straight-line plan means the arm would flip
 
@@ -57,8 +60,12 @@ class PlayNode(PressNode):
     def on_sequence(self, msg):
         self.accept(msg.data)
 
-    def build(self, motion, steps):
-        """Plan everything. Returns a JointTrajectory, or raises ValueError."""
+    def build(self, motion, steps, score=None):
+        """Plan everything. Returns a JointTrajectory, or raises ValueError.
+
+        score: (notes, bpm) from parse_score; steps is then one press per note and
+        the `beat` parameter is ignored.
+        """
         tool, hover = (self.param(n) for n in ('tool_length', 'hover'))
         clearance = self.param('travel_clearance')
         if clearance < hover:
@@ -105,7 +112,8 @@ class PlayNode(PressNode):
 
         names = []
         beat = self.param('beat')
-        presses = iter(schedule(steps, beat)) if beat != 0.0 else None
+        presses = iter(schedule(steps, beat)) if beat != 0.0 and score is None else None
+        press_segments = []
         at = None
         for i, (button, repeats) in enumerate(steps):
             p = positions[button]
@@ -118,6 +126,7 @@ class PlayNode(PressNode):
             next_button = steps[i + 1][0] if i + 1 < len(steps) else None
             for repeat in range(repeats):
                 target = next(presses)[0] if presses is not None else None
+                press_segments.append(len(segments))
                 line(p.x, p.y, down_z, slow, f'press {button}', target=target)
                 bottom = (p.x, p.y, down_z)
                 if repeat < repeats - 1 or next_button == button:
@@ -133,7 +142,15 @@ class PlayNode(PressNode):
         home = JointState(name=list(self.home.name), position=list(self.home.position))
         add(motion.plan_joints(state, home, fast), 'return', straight=False)
 
-        starts = place([s[-1][0] for s in segments], targets)
+        durations = [s[-1][0] for s in segments]
+        if score is not None:
+            notes, bpm = score
+            times, bpm, fastest = score_times(notes, bpm, durations, press_segments)
+            for segment, time in zip(press_segments, times):
+                targets[segment] = time
+            limit = '' if fastest == float('inf') else f' (fastest possible {fastest:.1f})'
+            self.get_logger().info(f'Playing the score at {bpm:.1f} bpm{limit}')
+        starts = place(durations, targets)
         return to_trajectory(merge(segments, starts), names)
 
     def run_job(self, motion, data):
@@ -147,9 +164,15 @@ class PlayNode(PressNode):
                 return
             self.get_logger().warn(f'Buttons {missing} not detected: travel height assumes '
                                    'those cups are no taller than the detected ones')
-        steps = parse_sequence(json.loads(data), self.buttons)
+        decoded = json.loads(data)
+        score = None
+        if isinstance(decoded, dict):
+            score = parse_score(decoded, self.buttons)
+            steps = [(button, 1) for button, _ in score[0]]
+        else:
+            steps = parse_sequence(decoded, self.buttons)
         self.get_logger().info(f'Planning playback from cached positions: {steps}')
-        trajectory = self.build(motion, steps)
+        trajectory = self.build(motion, steps, score)
         end = trajectory.points[-1].time_from_start
         total = end.sec + end.nanosec * 1e-9
         if self.param('dry_run'):

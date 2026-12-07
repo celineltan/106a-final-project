@@ -40,7 +40,7 @@ def test_configured_colors_do_not_overlap():
     h, s, v = np.meshgrid(np.arange(180), np.arange(0, 256, 5), np.arange(0, 256, 15))
     hsv = np.column_stack((h.ravel(), s.ravel(), v.ravel()))
     hits = sum(color_mask(hsv, **cfg['colors'][c]).astype(int) for c in cfg['buttons'].values())
-    assert len(cfg['buttons']) == 8 and hits.max() == 1
+    assert len(cfg['buttons']) == 6 and hits.max() == 1
 
 
 def test_red_wraps_around():
