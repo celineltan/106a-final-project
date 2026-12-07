@@ -44,8 +44,8 @@ class PressNode(Node):
         self.declare_parameter('y_offset', 0.0)
         self.declare_parameter('z_offset', 0.0)
         self.declare_parameter('close_gripper', True)
-        self.declare_parameter('travel_speed', 0.45)
-        self.declare_parameter('press_speed', 0.20)
+        self.declare_parameter('travel_speed', 0.90)
+        self.declare_parameter('press_speed', 0.40)
 
         self.joints = None
         self.home = None
