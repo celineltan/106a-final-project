@@ -91,7 +91,7 @@ behaviour.
   `y_offset` / `z_offset` (base_link, meters)
 
 ### Button 4: tag 23
-The white button is found by an ArUco tag (id 23, `DICT_5X5_250`) taped flat on top.
+The white button is found by an ArUco tag (id 23, `DICT_4X4_50`) taped flat on top.
 Color mode starts the tag detector for it. Pass the black square's measured width:
 `ros2 launch planning bringup.launch.py tag_size:=0.04` (meters).
 

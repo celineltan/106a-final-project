@@ -38,7 +38,8 @@ class Calibrator(Node):
         self.selected = min(self.buttons)
         self.done = set()
         self.image = None
-        self.tags = TagDetector() if TagDetector else None
+        # 5x5: one tag per cup (aruco mode). 4x4: tag 23 on button 4.
+        self.tags = [TagDetector(), TagDetector('DICT_4X4_50')] if TagDetector else []
         self.bridge = CvBridge()
         self.create_subscription(Image, self.get_parameter('image_topic').value,
                                  self.on_image, qos_profile_sensor_data)
@@ -77,7 +78,10 @@ class Calibrator(Node):
         mask = sum(cv2.inRange(hsv, (a, low[1], low[2]), (b, high[1], high[2])) for a, b in spans)
         view[mask > 0] = (0, 255, 0)  # what the detector would count as this color
         if self.tags:  # shows whether tags on the cups are readable, for aruco mode
-            found = self.tags.detect(cv2.cvtColor(self.image, cv2.COLOR_BGR2GRAY))
+            gray = cv2.cvtColor(self.image, cv2.COLOR_BGR2GRAY)
+            found = {}
+            for detector in self.tags:
+                found.update(detector.detect(gray))
             for tag_id, corners in found.items():
                 cv2.polylines(view, [corners.astype(int)], True, (0, 0, 255), 3)
                 x, y = corners.mean(axis=0).astype(int)
