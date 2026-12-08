@@ -1,5 +1,8 @@
 """One ArUco tag per cup -> /button_pose/button_<n> (tag id = button number).
 
+Tag 23 also stands for button 4. With only_extra (color mode) it is the only tag used,
+so other tags in view cannot move a color-detected button.
+
 Use when colors cannot be told apart (bad tint, lighting). Put each tag flat on
 the top of its cup. Positions are latched like the color detector, so restart
 from the viewing pose to look again.
@@ -27,7 +30,13 @@ class ArucoButtonDetector(Node):
         self.declare_parameter('dictionary', 'DICT_5X5_250')
         self.declare_parameter('num_buttons', 8)
         self.declare_parameter('samples', 15)
+        self.declare_parameter('extra_tag', 23)
+        self.declare_parameter('extra_button', 4)
+        self.declare_parameter('only_extra', False)
         self.n = self.get_parameter('num_buttons').value
+        self.extra_tag = self.get_parameter('extra_tag').value
+        self.extra_button = self.get_parameter('extra_button').value
+        self.only_extra = self.get_parameter('only_extra').value
         self.detector = TagDetector(self.get_parameter('dictionary').value)
         self.bridge = CvBridge()
         self.camera_matrix = self.distortion = None
@@ -58,7 +67,7 @@ class ArucoButtonDetector(Node):
             self.pubs[i].publish(msg)
 
     def on_image(self, msg):
-        if self.camera_matrix is None or len(self.latched) == self.n:
+        if self.camera_matrix is None or len(self.latched) == (1 if self.only_extra else self.n):
             return
         try:
             tf = self.tf_buffer.lookup_transform('base_link', msg.header.frame_id, Time())
@@ -69,9 +78,13 @@ class ArucoButtonDetector(Node):
         rotation = quat_to_matrix((q.x, q.y, q.z, q.w))
         gray = self.bridge.imgmsg_to_cv2(msg, desired_encoding='mono8')
         tags = self.detector.detect(gray)
+        if self.only_extra:
+            tags = {i: c for i, c in tags.items() if i == self.extra_tag}
         if not tags:
             self.get_logger().info('No tags in view', throttle_duration_sec=3.0)
         for tag_id, corners in tags.items():
+            if tag_id == self.extra_tag:
+                tag_id = self.extra_button
             if tag_id not in self.samples or tag_id in self.latched:
                 continue
             center = tag_center(corners, self.get_parameter('tag_size').value,

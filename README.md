@@ -90,6 +90,11 @@ behaviour.
 - Fine tuning: `-p depth:=0.003` (max 0.02), `-p x_offset:=0.001`, and
   `y_offset` / `z_offset` (base_link, meters)
 
+### Button 4: tag 23
+The white button is found by an ArUco tag (id 23, `DICT_5X5_250`) taped flat on top.
+Color mode starts the tag detector for it. Pass the black square's measured width:
+`ros2 launch planning bringup.launch.py tag_size:=0.04` (meters).
+
 ### ArUco tags instead of colors
 If the camera tints the image so colors cannot be told apart, put one tag on top of
 each cup (tag id = button number) and launch with `detector:=aruco`.

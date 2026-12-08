@@ -37,6 +37,11 @@ def generate_launch_description():
         Node(package='planning', executable='aruco_detector', output='screen',
              parameters=[{'tag_size': ParameterValue(LaunchConfiguration('tag_size'), value_type=float)}],
              condition=cup_tags),
+        # color mode: button 4 is marked by tag 23 instead of a color
+        Node(package='planning', executable='aruco_detector', output='screen',
+             parameters=[{'tag_size': ParameterValue(LaunchConfiguration('tag_size'), value_type=float),
+                          'only_extra': True}],
+             condition=color),
         Node(package='planning', executable='localizer', output='screen', condition=tag),
         # separate include so it only starts in tag mode
         GroupAction([include('ros2_aruco', 'aruco_recognition.launch.py')], condition=tag),

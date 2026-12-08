@@ -1,5 +1,6 @@
 # 3 (light_pink) and 7 (yellow) are detected but have no clip, so gestures and the web page skip them.
-buttons: {1: blue, 2: green, 3: light_pink, 4: white, 5: dark_pink, 6: red, 7: yellow, 8: purple}
+# 4 (the white button) is found by ArUco tag 23, not by color.
+buttons: {1: blue, 2: green, 3: light_pink, 5: dark_pink, 6: red, 7: yellow, 8: purple}
 colors:
   white:
     low: [0, 0, 180]
