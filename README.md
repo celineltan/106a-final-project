@@ -74,7 +74,7 @@ Bringup finds cups by color (`config/colors.yaml`):
 
 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
 |---|---|---|---|---|---|---|---|
-| blue | green | light pink | orange | dark pink | red | yellow | purple |
+| blue | green | light pink | white | dark pink | red | yellow | purple |
 
 Buttons 1-5 are that many fingers. 6 = thumb + pinky, 7 = index + pinky,
 8 = thumb + index + pinky.

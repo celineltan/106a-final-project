@@ -43,6 +43,10 @@ def find_cup(points, hsv, low, high, min_points=200, max_radius=0.08,
 def range_from_samples(hsv, hue_margin=5, sv_margin=35):
     """{'low', 'high'} around sampled pixels (N, 3). Handles hues that wrap."""
     hsv = np.asarray(hsv, int)
+    if np.median(hsv[:, 1]) < 40:  # white or grey: hue is noise, saturation is near zero
+        high_s = int(np.percentile(hsv[:, 1], 98)) + 10
+        low_v = max(int(np.percentile(hsv[:, 2], 2)) - 35, 30)
+        return {'low': [0, 0, low_v], 'high': [179, high_s, 255]}
     # shift hues so the circular mean sits at 90, away from the 0/179 seam
     angle = hsv[:, 0] * (2 * np.pi / 180)
     mean = np.arctan2(np.sin(angle).mean(), np.cos(angle).mean()) * 180 / (2 * np.pi)
