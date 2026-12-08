@@ -120,12 +120,16 @@ repeat, then `s` to save. `colcon build`, source, restart bringup.
 | Hands | Meaning |
 |---|---|
 | One open palm (other hand down or fist) | Start recording / stop |
-| Right 1-8 + left 1-4 fingers | Add step: button (right), presses in that beat (left) |
+| Right hand + left hand | Add step: button (right: 1, 2, 4, 5, 6, 8), measures until the next press (left: 2, 3, 4, 6, 7, 8) |
 | Both open palms | Cancel |
 | Fists or no hands | Ready for the next command |
 
     python3 tools/sequence_demo.py            # laptop, no model file needed
     ros2 run perception sequence              # publishes /sequence when recording stops
+
+Numbers 6, 7, 8 are thumb+pinky, index+pinky and thumb+index+pinky. One measure is
+3 beats at 72 bpm (2.5 s). The node publishes a score; set `-p speed:=50.0` to match
+the pendant slider.
 
 ### Playing a sequence on the arm
 Between cups the arm lifts, crosses and lowers in one move with rounded corners
@@ -138,9 +142,9 @@ With bringup running, run `play` **instead of** `press`:
     ros2 run planning play --ros-args -p 'required_buttons:=[5,4,1,2]'
 
 
-It plans the whole sequence first and sends one trajectory. Presses land
-`beat` seconds apart per step (default 8; `-p beat:=10.0`), split evenly by
-repeats. It refuses if a cup in the sequence is not detected or the beat is too short.
+It plans the whole sequence first and sends one trajectory. It refuses if a cup in
+the sequence is not detected or the tempo is too fast. A hand-typed
+`[[button, repeats], ...]` list still works, with the `beat` parameter.
 Before sending a sequence, do the checklist above. The first approach and the
 return use RRT, which does not know about the cups, so check them in RViz.
 A pendant speed slider below 100% stretches the beat.
@@ -158,3 +162,13 @@ first. Up to 64 notes. Not yet tested on the arm.
 
 ## Tests
     PYTHONPATH=src/perception:src/planning python3 -m pytest src/perception/test src/planning/test/test_geometry.py
+
+## Web sequence builder
+
+Arrange the six clips measure by measure, preview them, and send the score to `play`.
+On the lab computer, with ROS sourced and `play` running:
+
+    python3 web/server.py
+
+Open http://localhost:8000. Set the page's speed box to match the pendant slider.
+The server only accepts this computer. There is no stop button on the page: use the E-stop.

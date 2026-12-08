@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Robot Orchestra</title>
+<style>
+  body { font: 15px/1.4 system-ui, sans-serif; margin: 24px; color: #222; background: #fafaf8; }
+  h1 { margin: 0 0 4px; font-size: 22px; }
+  button { font: inherit; padding: 6px 12px; border: 1px solid #bbb; border-radius: 6px; background: #fff; cursor: pointer; }
+  button:disabled { opacity: .45; cursor: default; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 12px 0; }
+  .scroll { overflow-x: auto; border: 1px solid #ddd; border-radius: 8px; background: #fff; }
+  table { border-collapse: collapse; }
+  th, td { padding: 0; border: 1px solid #eee; }
+  th.name { position: sticky; left: 0; z-index: 1; background: #fff; text-align: left; padding: 4px 10px; white-space: nowrap; font-weight: 500; }
+  th.bar { font-size: 11px; color: #888; font-weight: 400; }
+  .dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 6px; }
+  .cell { width: 30px; height: 34px; border: 0; border-radius: 0; background: transparent; padding: 0; display: block; }
+  .cell.sounding { background: color-mix(in srgb, var(--c) 28%, white); }
+  .cell.press { background: var(--c); color: #fff; font-weight: 700; }
+  .now { box-shadow: inset 2px 0 #000; }
+  #message { color: #b00020; min-height: 1.4em; }
+  textarea { width: 100%; box-sizing: border-box; font: 12px ui-monospace, monospace; height: 64px; }
+  input[type=number] { width: 64px; font: inherit; }
+</style>
+</head>
+<body>
+<h1>Robot Orchestra</h1>
+<p>Click a square to have the robot press that button at the start of that measure. Click again to remove it.
+Each clip lasts 12 measures (30 s); pressing the same button again restarts it.</p>
+
+<div class="row">
+  <button id="play">▶ Preview</button>
+  <button id="stop">■ Stop preview</button>
+  <button id="preset">Load our arrangement</button>
+  <button id="clear">Clear</button>
+  <button id="more">+ 8 measures</button>
+</div>
+<div class="scroll"><table id="grid"></table></div>
+<p id="message" role="status"></p>
+
+<h2>Send to the robot</h2>
+<div class="row">
+  <label>Pendant speed slider <input id="speed" type="number" min="10" max="100" value="50"> %</label>
+  <span id="tempo"></span>
+</div>
+<textarea id="command" readonly aria-label="ROS command"></textarea>
+<div class="row">
+  <button id="copy">Copy command</button>
+  <button id="send" disabled>Send to robot</button>
+  <span id="status">Checking robot connection…</span>
+</div>
+
+<script>
+const TRACKS = [
+  {button: 8, name: 'Drone strings', color: '#7b4fb5'},
+  {button: 6, name: 'Snare',         color: '#d23b2f'},
+  {button: 1, name: 'Pizzicato bass', color: '#2866c4'},
+  {button: 5, name: 'Piano melody',  color: '#c2337e'},
+  {button: 2, name: 'Violin melody', color: '#3f9b4f'},
+  {button: 4, name: 'Finale brass',  color: '#e07b16'},
+];
+const BEATS_PER_BAR = 3, BAR_SECONDS = 2.5, CLIP_BARS = 12;
+const MIN_GAP = 2;       // measures between presses: the single arm needs time to move
+const MAX_PRESSES = 64;  // limit in timeline.parse_score
+const PRESET = [[0,8],[2,6],[4,1],[6,5],[12,8],[14,6],[16,1],[18,2],[24,8],[26,6],[28,1],[30,4]];
+
+let bars = 40;
+const presses = new Map();   // measure index -> button; one arm, so one press per measure
+const $ = id => document.getElementById(id);
+const say = text => { $('message').textContent = text; };
+
+function endBar(bar, button) {
+  const again = [...presses].filter(([b, n]) => n === button && b > bar).map(([b]) => b);
+  return Math.min(bar + CLIP_BARS, ...again);
+}
+
+function draw() {
+  const grid = $('grid');
+  grid.textContent = '';
+  const head = grid.insertRow();
+  head.innerHTML = '<th class="name">Measure</th>' +
+    Array.from({length: bars}, (_, i) => `<th class="bar">${i + 1}</th>`).join('');
+  for (const track of TRACKS) {
+    const row = grid.insertRow();
+    row.style.setProperty('--c', track.color);
+    row.innerHTML = `<th class="name"><span class="dot" style="background:${track.color}"></span>${track.name}</th>`;
+    const starts = [...presses].filter(([, n]) => n === track.button).map(([b]) => b);
+    for (let bar = 0; bar < bars; bar++) {
+      const cell = document.createElement('button');
+      const pressed = presses.get(bar) === track.button;
+      cell.className = 'cell';
+      cell.dataset.bar = bar;
+      if (pressed) { cell.classList.add('press'); cell.textContent = '●'; }
+      else if (starts.some(s => s < bar && bar < endBar(s, track.button))) cell.classList.add('sounding');
+      cell.setAttribute('aria-label', `${track.name}, measure ${bar + 1}`);
+      cell.setAttribute('aria-pressed', pressed);
+      cell.onclick = () => toggle(bar, track.button);
+      row.insertCell().append(cell);
+    }
+  }
+  output();
+}
+
+function toggle(bar, button) {
+  stopPreview();
+  say('');
+  if (presses.get(bar) === button) presses.delete(bar);
+  else {
+    const near = [...presses.keys()].find(b => b !== bar && Math.abs(b - bar) < MIN_GAP);
+    if (near !== undefined) return say(`The arm needs ${MIN_GAP} measures between presses; measure ${near + 1} is too close.`);
+    if (!presses.has(bar) && presses.size >= MAX_PRESSES) return say(`At most ${MAX_PRESSES} presses.`);
+    presses.set(bar, button);
+  }
+  const x = document.querySelector('.scroll').scrollLeft;
+  draw();
+  document.querySelector('.scroll').scrollLeft = x;
+}
+
+// ---- score sent to the robot ----
+function score() {
+  const speed = Number($('speed').value);
+  if (!presses.size || !(speed >= 10 && speed <= 100)) return null;
+  const order = [...presses].sort((a, b) => a[0] - b[0]);
+  // The slider stretches the whole trajectory, so ask for a proportionally faster tempo.
+  const bpm = Math.round(72 * 100 / speed * 100) / 100;
+  const notes = order.map(([bar, button], i) =>
+    [button, i + 1 < order.length ? (order[i + 1][0] - bar) * BEATS_PER_BAR : BEATS_PER_BAR]);
+  return {bpm, notes};
+}
+
+function output() {
+  const s = score();
+  $('command').value = s
+    ? `ros2 topic pub --once /sequence std_msgs/msg/String "{data: '${JSON.stringify(s).replace(/"/g, '\\"')}'}"`
+    : '';
+  $('tempo').textContent = s ? `Score tempo ${s.bpm} bpm → plays at 72 bpm`
+    : 'Place at least one press and set a speed from 10 to 100.';
+  $('copy').disabled = !s;
+  $('send').disabled = !s || !robotReady;
+}
+
+// ---- audio preview ----
+let audio, buffers, playing = [], timer, generation = 0;
+
+async function load() {
+  audio = new AudioContext();
+  buffers = {};
+  await Promise.all(TRACKS.map(async t => {
+    const response = await fetch(`audio/cup${t.button}.mp3`);
+    if (!response.ok) throw new Error(`missing clip for button ${t.button}`);
+    buffers[t.button] = await audio.decodeAudioData(await response.arrayBuffer());
+  }));
+}
+
+function stopPreview() {
+  generation++;
+  playing.forEach(source => source.stop());
+  playing = [];
+  clearInterval(timer);
+  document.querySelectorAll('.now').forEach(c => c.classList.remove('now'));
+}
+
+$('play').onclick = async () => {
+  stopPreview();
+  if (!presses.size) return say('Place at least one press first.');
+  const mine = generation;
+  try { if (!buffers) await load(); await audio.resume(); }
+  catch (error) { buffers = null; return say(`Preview failed: ${error.message}`); }
+  if (mine !== generation) return;
+  const first = Math.min(...presses.keys());
+  const last = Math.max(...presses.keys()) + CLIP_BARS;
+  const t0 = audio.currentTime + 0.1;
+  for (const [bar, button] of presses) {
+    const source = audio.createBufferSource();
+    const gain = audio.createGain();
+    gain.gain.value = 0.5;
+    source.buffer = buffers[button];
+    source.connect(gain).connect(audio.destination);
+    source.start(t0 + (bar - first) * BAR_SECONDS);
+    source.stop(t0 + (endBar(bar, button) - first) * BAR_SECONDS);
+    playing.push(source);
+  }
+  timer = setInterval(() => {
+    const bar = first + Math.floor(Math.max(0, audio.currentTime - t0) / BAR_SECONDS);
+    if (bar >= last) return stopPreview();
+    document.querySelectorAll('.cell').forEach(c => c.classList.toggle('now', Number(c.dataset.bar) === bar));
+  }, 100);
+};
+$('stop').onclick = stopPreview;
+$('preset').onclick = () => { stopPreview(); say(''); presses.clear(); PRESET.forEach(([b, n]) => presses.set(b, n)); draw(); };
+$('clear').onclick = () => { stopPreview(); say(''); presses.clear(); draw(); };
+$('more').onclick = () => { bars += 8; draw(); };
+$('speed').oninput = output;
+$('copy').onclick = async () => {
+  try { await navigator.clipboard.writeText($('command').value); say('Copied.'); }
+  catch { $('command').select(); say('Press Ctrl+C / ⌘C to copy.'); }
+};
+
+// ---- robot connection (only when served by web/server.py on the lab computer) ----
+let robotReady = false;
+async function checkRobot() {
+  let text = 'Preview only: no robot connection. Run web/server.py on the lab computer.';
+  robotReady = false;
+  try {
+    const s = await (await fetch('status')).json();
+    if (s.ros && s.listeners > 0) { robotReady = true; text = 'Connected: play is listening.'; }
+    else if (s.ros) text = 'ROS found, but nothing is listening on /sequence. Start: ros2 run planning play';
+  } catch {}
+  $('status').textContent = text;
+  output();
+}
+
+$('send').onclick = async () => {
+  const s = score();
+  if (!confirm(`The robot arm will move and press ${s.notes.length} button(s).\n\nIs the slider at ${$('speed').value}%, the area clear, and someone at the E-stop?`)) return;
+  $('send').disabled = true;
+  try {
+    const response = await fetch('send', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(s)});
+    const reply = await response.json();
+    say(response.ok ? 'Sent. Watch the play terminal: it reports if planning fails.' : `Not sent: ${reply.error}`);
+  } catch (error) { say(`Not sent: ${error.message}`); }
+  setTimeout(checkRobot, 3000);  // short pause against double clicks
+};
+
+draw();
+checkRobot();
+setInterval(checkRobot, 5000);
+</script>
+</body>
+</html>

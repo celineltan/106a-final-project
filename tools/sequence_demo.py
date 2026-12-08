@@ -1,8 +1,9 @@
 """Record a two-hand sequence on a laptop webcam, no ROS or model file needed.
 
-    python tools/sequence_demo.py [camera_index] [--swap-hands] [--beat 4]
+    python tools/sequence_demo.py [camera_index] [--swap-hands] [--speed 50]
 """
 import argparse
+import json
 import os
 import sys
 
@@ -11,13 +12,13 @@ import cv2
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..',
                                 'src', 'perception'))
 from perception.gestures import GestureTrigger  # noqa: E402
-from perception.sequence import SequenceRecorder, schedule  # noqa: E402
+from perception.sequence import SequenceRecorder, to_score  # noqa: E402
 from perception.two_hand_reader import TwoHandReader  # noqa: E402
 
 parser = argparse.ArgumentParser()
 parser.add_argument('camera', type=int, nargs='?', default=0)
 parser.add_argument('--swap-hands', action='store_true')
-parser.add_argument('--beat', type=float, default=4.0)
+parser.add_argument('--speed', type=float, default=50.0)
 args = parser.parse_args()
 
 reader, recorder = TwoHandReader(args.swap_hands), SequenceRecorder()
@@ -33,8 +34,7 @@ while True:
         message, finished = recorder.handle(fired)
         print(message)
         if finished:
-            for t, button in schedule(finished, args.beat):
-                print(f'  t={t:5.2f}s  button {button}')
+            print(json.dumps(to_score(finished, args.speed)))
     lines = [f'{"REC" if recorder.recording else "idle"} {len(recorder.steps)}  '
              f'{"ready" if trigger.armed else "make fists"}', label, message]
     for i, text in enumerate(lines):
