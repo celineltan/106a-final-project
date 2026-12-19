@@ -2,22 +2,6 @@
 
 Show a hand gesture, the UR7e presses the matching soundboard button.
 
-## Roadmap
-1. **Sense finger gestures** (code written, needs webcam test)
-2. **Press a button** (code written, needs build + robot test)
-3. **Sequences and rhythm** (two-hand recording and arm playback written; untested on the robot)
-
-## Layout
-| Path | What |
-|---|---|
-| `src/perception` | `gesture` (`usb_cam` image to `/button_command`), `keyboard` (typed stand-in) |
-| `src/planning` | `localizer` (ArUco to `/button_pose/button_<n>`), `press` (UR7e motion), bringup launch |
-| `src/ros2_aruco*` | copied unchanged from lab7 |
-| `tools/gesture_demo.py` | gesture sensing on a laptop, no ROS |
-
-    webcam -> usb_cam -> /image_raw -> gesture -> /button_command -> press -> MoveIt -> UR7e
-    RealSense -> aruco_node -> TF -> localizer -> /button_pose/button_<n> -> press
-
 ## Setup
     pip install -r requirements.txt
     python3 tools/gesture_demo.py          # laptop test
@@ -33,28 +17,6 @@ separate terminals:
     ros2 run planning press --ros-args -p dry_run:=true   # plans only
     ros2 run usb_cam usb_cam_node_exe --ros-args -p video_device:="/dev/video6"      # webcam facing you (skip if using keyboard)
     ros2 run perception sequence           # or: ros2 run perception keyboard
-
-`gesture` reads `/image_raw`; change it with `-p image_topic:=...`. To skip
-`usb_cam` and open the webcam directly:
-
-    ros2 run perception gesture --ros-args -p image_topic:="''" -p camera_index:=0
-
-Make a fist (arms the trigger), then hold:
-
-| Hand | 1-5 fingers | Thumbs up | Thumbs down | I love you |
-|---|---|---|---|---|
-| Sends | 1-5 (press button) | 6 | 7 | 8 |
-
-6-8 are published but not assigned to any action yet.
-
-This needs the model file (about 8.4 MB, not in git), once per machine:
-
-    mkdir -p models && curl -fLo models/gesture_recognizer.task https://storage.googleapis.com/mediapipe-models/gesture_recognizer/gesture_recognizer/float16/latest/gesture_recognizer.task
-
-The node looks in `~/106a-final-project/models/`; override with `-p model_path:=...`.
-Other modes: `-p mode:=count` (fingers only, no model file) or `-p mode:=gesture`
-(named gestures only: point=1, victory=2, thumb up=3, thumb down=4, palm=5).
-In the demo use `--mode`.
 
 ## Before moving the arm
 - [ ] Measure button offsets into `src/planning/config/buttons.yaml`
@@ -163,7 +125,7 @@ the next note]`. The `beat` parameter is ignored for scores.
 Each press is timed to reach the bottom on its beat. If the tempo is too fast,
 `play` refuses and says which move limits it and the fastest tempo that fits.
 Leave `bpm` out to play at 90% of the fastest tempo. Try with `-p dry_run:=true`
-first. Up to 64 notes. Not yet tested on the arm.
+first. Up to 64 notes.
 
 ## Tests
     PYTHONPATH=src/perception:src/planning python3 -m pytest src/perception/test src/planning/test/test_geometry.py
